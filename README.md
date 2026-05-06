@@ -84,6 +84,51 @@ classifying any timestamp. Downstream exposure, pacing, execution, portfolio,
 and validation modules should consume these signal objects or the generated
 signal dataframe; they should not duplicate regime logic.
 
+## Exposure Layer
+
+The exposure layer consumes signal-layer outputs only. It does not call Yahoo
+Finance, data loaders, indicator functions, pacing, execution, portfolio, or
+backtesting code.
+
+Expected input:
+
+```text
+RegimeSignal objects, or a sorted signal dataframe indexed by DatetimeIndex
+required fields: regime_state, drawdown_state
+```
+
+Base regime mapping:
+
+```text
+bearish -> 0.00
+neutral -> 0.50
+bullish -> 1.00
+```
+
+Drawdown caps:
+
+```text
+severe -> cap final exposure at 0.25
+elevated -> cap final exposure at 0.50
+normal -> allow the full regime-based target
+```
+
+Each `ExposureTarget` contains:
+
+```text
+timestamp
+regime_state
+raw_target_exposure
+drawdown_cap
+final_target_exposure
+reason
+```
+
+Exposure values are always validated to remain between `0.00` and `1.00`.
+Downstream pacing modules should consume `final_target_exposure` and decide how
+quickly to move toward it. Execution and portfolio modules should remain
+further downstream and should not duplicate these mapping rules.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
