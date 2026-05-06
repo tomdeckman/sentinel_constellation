@@ -366,6 +366,62 @@ no live trading or broker APIs
 plotting is limited to a simple matplotlib equity curve
 ```
 
+## Behavioral Validation Report
+
+After running the URA/SGOV backtest, generate a behavioral inspection report:
+
+```powershell
+python analyze_ura_sgov_outputs.py --output-dir outputs
+```
+
+The script reads existing backtest artifacts and writes:
+
+```text
+outputs/validation_report.md
+outputs/exposure_history.png
+outputs/drawdown_curve.png
+outputs/turnover_history.png
+outputs/regime_distribution.png
+```
+
+The report summarizes date range, ending value, total return, drawdown, Sharpe,
+Sortino, turnover, exposure behavior, regime distribution, worst daily returns,
+highest turnover days, and the largest drawdown period.
+
+This is behavioral inspection, not optimization. It is meant to catch silent
+strategy problems such as invalid exposure, same-bar execution, broken weight
+sums, duplicate timestamps, and missing portfolio values before any tuning is
+considered.
+
+## Signal Diagnostics
+
+Generate a signal behavior diagnostics report after a backtest has written its
+outputs:
+
+```powershell
+python analyze_signal_behavior.py --output-dir outputs
+```
+
+The script reads existing output files and writes:
+
+```text
+outputs/signal_diagnostics.md
+outputs/regime_timeline.png
+outputs/exposure_timeline.png
+outputs/rolling_sharpe.png
+outputs/rolling_drawdown.png
+```
+
+The diagnostics summarize forward 5-day, 20-day, and 60-day returns by regime,
+win rate by regime, exposure-adjusted return contribution, average holding
+duration, regime and exposure transition matrices, bearish-to-bullish timing,
+and fully risk-off time before re-entry.
+
+Use this to understand structural behavior before changing logic. It can reveal
+weak regimes, excessive transitions, delayed re-entry, or exposure patterns that
+deserve review. It is not an optimizer, and the results should not be used for
+parameter tuning without out-of-sample validation.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
