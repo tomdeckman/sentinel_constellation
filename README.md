@@ -46,6 +46,44 @@ ordering, validation, logging, and cache reads/writes. Future indicators,
 signals, exposure, and portfolio modules should consume this normalized
 dataframe directly and should not call `yfinance` themselves.
 
+## Signal Layer
+
+The signal layer consumes normalized market data plus precomputed
+indicator-layer outputs. It does not call Yahoo Finance, calculate indicators
+from raw price history, or make allocation decisions.
+
+Expected input dataframe:
+
+```text
+index: sorted DatetimeIndex with no duplicate timestamps
+columns: close, momentum_3m, momentum_6m, sma_200, sma_200_slope, rolling_drawdown
+history: at least 200 rows by default
+```
+
+Each generated `RegimeSignal` contains:
+
+```text
+timestamp
+regime_state: bearish | neutral | bullish
+momentum_score: -2 through 2
+trend_state: downtrend | mixed | uptrend
+drawdown_state: normal | elevated | severe
+```
+
+Regime definitions are intentionally simple:
+
+```text
+bullish: positive 3-month/6-month momentum with price above a rising 200-day SMA
+bearish: severe drawdown, or negative momentum confirmed by a non-uptrend
+neutral: conflicting or incomplete regime evidence
+```
+
+The engine operates row by row on already-computed historical indicator values,
+preserves the original timestamps, and avoids using future rows when
+classifying any timestamp. Downstream exposure, pacing, execution, portfolio,
+and validation modules should consume these signal objects or the generated
+signal dataframe; they should not duplicate regime logic.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
