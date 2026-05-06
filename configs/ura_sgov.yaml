@@ -1,0 +1,22 @@
+# Sample allocator configuration scaffold.
+# Values are illustrative placeholders only; no trading logic consumes this yet.
+
+name: ura_sgov
+description: "Placeholder configuration for a future URA/SGOV allocation sleeve."
+universe:
+  risk_asset: URA
+  defensive_asset: SGOV
+data:
+  source: yfinance
+  start_date: "2015-01-01"
+  interval: "1d"
+signals:
+  momentum:
+    lookback_days: 126
+  trend:
+    lookback_days: 200
+exposure:
+  min_weight: 0.0
+  max_weight: 1.0
+pacing:
+  rebalance_frequency: monthly
