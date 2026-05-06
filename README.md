@@ -459,6 +459,70 @@ better-looking variant is a hypothesis to inspect, not a tuned answer. Avoid
 selecting rules purely from this in-sample comparison without separate
 out-of-sample validation.
 
+## Variant Benchmark Comparison
+
+After running signal variant comparison, compare each variant against simple
+URA/SGOV benchmarks:
+
+```powershell
+python analyze_variant_benchmarks.py --output-dir outputs/variant_comparison
+```
+
+The report reads existing variant outputs and writes:
+
+```text
+outputs/variant_comparison/benchmark_comparison.csv
+outputs/variant_comparison/benchmark_report.md
+outputs/variant_comparison/benchmark_equity_curves.png
+```
+
+Benchmarks:
+
+```text
+buy-and-hold URA
+buy-and-hold SGOV
+static 50/50 URA/SGOV
+static 60/40 URA/SGOV
+```
+
+Use this to inspect whether a variant adds value over simply holding URA, and
+whether it reduces drawdown enough to justify lower return or added turnover.
+This is diagnostic reporting, not optimization; do not tune rules to beat these
+benchmarks without separate validation.
+
+## Walk-Forward Validation
+
+Run fixed signal variants across rolling historical windows:
+
+```powershell
+python run_walkforward_validation.py --start-date 2018-01-01 --end-date 2024-12-31 --initial-cash 100000 --max-step 0.10
+```
+
+The harness uses two-year train windows followed by one-year test windows.
+Train windows are included only for chronological realism and future
+extensibility. No parameters are tuned, optimized, selected, or searched from
+the train windows.
+
+Outputs are written under:
+
+```text
+outputs/walkforward/
+```
+
+Aggregate files:
+
+```text
+walkforward_summary.csv
+rolling_metrics.csv
+variant_stability.csv
+walkforward_equity_curves.png
+```
+
+Use this to compare structural consistency across time: average Sharpe, Sharpe
+stability, drawdown consistency, positive-period percentage, and worst-window
+performance. Treat strong results as robustness evidence to investigate, not as
+permission to tune rules to the historical sample.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
