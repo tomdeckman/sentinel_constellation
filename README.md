@@ -129,6 +129,52 @@ Downstream pacing modules should consume `final_target_exposure` and decide how
 quickly to move toward it. Execution and portfolio modules should remain
 further downstream and should not duplicate these mapping rules.
 
+## Pacing Layer
+
+The pacing layer consumes exposure-target outputs only. It does not call Yahoo
+Finance, data loaders, indicators, the signal engine, execution, portfolio, or
+backtesting code.
+
+Expected input:
+
+```text
+ExposureTarget objects, or a sorted exposure dataframe indexed by DatetimeIndex
+required field: final_target_exposure
+```
+
+Max-step behavior:
+
+```text
+default max_step: 0.10
+target above prior execution exposure -> increase by at most max_step
+target below prior execution exposure -> decrease by at most max_step
+target within max_step -> move directly to target
+```
+
+Emergency override:
+
+```text
+default emergency_de_risk: False
+if emergency_de_risk=True and final_target_exposure is 0.00, move directly to 0.00
+```
+
+Each `PacingTarget` contains:
+
+```text
+timestamp
+prior_execution_exposure
+final_target_exposure
+execution_target_exposure
+max_step
+pacing_action
+reason
+```
+
+Paced exposure values are validated to remain between `0.00` and `1.00`.
+Downstream execution planning should consume `execution_target_exposure`.
+Portfolio accounting should remain downstream of execution and should not
+duplicate pacing rules.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
