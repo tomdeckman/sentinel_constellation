@@ -215,6 +215,51 @@ Downstream portfolio accounting should consume execution plans and decide how
 to model fills, shares, cash, and equity. Those concerns intentionally remain
 outside this layer.
 
+## Portfolio Accounting Layer
+
+The portfolio accounting layer consumes execution-plan outputs plus normalized
+close prices for the risk-on and risk-off assets. It does not call Yahoo
+Finance, data loaders, indicators, signal generation, exposure targeting,
+pacing, execution planning, metrics, backtesting orchestration, or live trading
+code.
+
+Expected input:
+
+```text
+risk-on OHLCV dataframe: sorted DatetimeIndex with close
+risk-off OHLCV dataframe: sorted DatetimeIndex with close
+execution plan dataframe: execution_timestamp, execution_target_exposure, risk_off_target_exposure
+```
+
+Target-weight accounting assumptions:
+
+```text
+default initial_cash: 100000.00
+initial weights: 0.00 risk-on, 1.00 risk-off
+weight changes apply only on execution_timestamp
+weights carry forward between execution dates
+daily returns use close-to-close asset returns and current target weights
+turnover is absolute change in risk-on weight on execution dates
+```
+
+Each `PortfolioSnapshot` contains:
+
+```text
+date
+portfolio_value
+risk_on_weight
+risk_off_weight
+risk_on_value
+risk_off_value
+daily_return
+turnover
+```
+
+Limitations are explicit: no share sizing, commissions, slippage, taxes, cash
+drag, trade-fill modeling, broker simulation, or metrics calculations.
+Downstream metrics modules should consume the portfolio ledger and calculate
+CAGR, drawdown, Sharpe, and related statistics separately.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
