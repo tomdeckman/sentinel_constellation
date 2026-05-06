@@ -260,6 +260,52 @@ drag, trade-fill modeling, broker simulation, or metrics calculations.
 Downstream metrics modules should consume the portfolio ledger and calculate
 CAGR, drawdown, Sharpe, and related statistics separately.
 
+## Metrics Layer
+
+The metrics layer consumes portfolio ledger outputs only. It does not call data
+loaders, indicators, signals, exposure targeting, pacing, execution planning,
+portfolio accounting, backtesting orchestration, optimization, plotting, or
+live trading code.
+
+Expected input:
+
+```text
+portfolio ledger dataframe with a DatetimeIndex or date column
+required fields: portfolio_value, daily_return, turnover
+minimum rows: 2
+```
+
+Assumptions:
+
+```text
+annualization factor: 252
+default risk_free_rate: 0.00
+portfolio values must be positive
+daily returns and turnover must be populated
+```
+
+Metric definitions:
+
+```text
+total_return: final portfolio value / initial portfolio value - 1
+CAGR: annualized total return over elapsed calendar days
+max_drawdown: minimum portfolio value / prior peak - 1
+volatility: sample daily return standard deviation * sqrt(252)
+Sharpe ratio: annualized mean excess return / annualized volatility
+Sortino ratio: annualized mean excess return / annualized downside deviation
+ulcer index: sqrt(mean(drawdown squared))
+total_turnover: sum of daily turnover
+average_daily_turnover: mean daily turnover
+time_underwater_pct: share of days below prior portfolio peaks
+best_day: maximum daily return
+worst_day: minimum daily return
+```
+
+Downstream validation, reporting, or research modules should consume the typed
+`PortfolioMetrics` object or the one-row metrics dataframe. Metrics remain
+separate from accounting so performance reporting does not hide trading or
+portfolio assumptions.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
