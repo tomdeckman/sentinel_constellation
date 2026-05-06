@@ -9,8 +9,8 @@ def test_package_has_version() -> None:
     assert __version__ == "0.1.0"
 
 
-def test_data_loader_placeholder_describes_source() -> None:
-    """The placeholder data loader can be instantiated."""
+def test_data_loader_describes_source() -> None:
+    """The data loader can be instantiated."""
     loader = DataLoader()
 
-    assert loader.describe() == "DataLoader(source=yfinance)"
+    assert loader.describe() == "YahooFinanceDataLoader(source=yfinance, interval=1d)"

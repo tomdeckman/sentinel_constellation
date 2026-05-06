@@ -23,6 +23,8 @@ env/
 .env
 .env.*
 *.log
+data/cache/*
+!data/cache/.gitkeep
 
 # OS/editor
 .DS_Store

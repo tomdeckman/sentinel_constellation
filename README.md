@@ -27,6 +27,25 @@ ruff check .
 ruff format .
 ```
 
+## Data Layer
+
+The current implementation supports daily Yahoo Finance OHLCV downloads for
+`URA` and `SGOV` only. Use `YahooFinanceDataLoader.fetch_ohlcv()` to retrieve a
+validated `pandas.DataFrame`; cache files are written under `data/cache/`.
+
+Expected dataframe schema:
+
+```text
+index: DatetimeIndex named "date", timezone-naive UTC dates, sorted ascending
+columns: open, high, low, close, adj_close, volume
+dtypes: price columns float64, volume int64
+```
+
+The loader owns column normalization, duplicate-date cleanup, deterministic
+ordering, validation, logging, and cache reads/writes. Future indicators,
+signals, exposure, and portfolio modules should consume this normalized
+dataframe directly and should not call `yfinance` themselves.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
