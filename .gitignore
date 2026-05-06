@@ -36,3 +36,5 @@ Thumbs.db
 anaconda_projects/
 
 *.db
+
+outputs/
