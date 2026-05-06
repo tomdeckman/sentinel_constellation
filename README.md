@@ -175,6 +175,46 @@ Downstream execution planning should consume `execution_target_exposure`.
 Portfolio accounting should remain downstream of execution and should not
 duplicate pacing rules.
 
+## Execution Planning Layer
+
+The execution planning layer consumes pacing-layer outputs plus normalized
+OHLCV data for the risk-on and risk-off assets. It does not call Yahoo Finance,
+data loaders, indicators, signal generation, exposure targeting, portfolio
+accounting, or backtesting code.
+
+Expected input:
+
+```text
+risk-on OHLCV dataframe: normalized schema with an open column
+risk-off OHLCV dataframe: normalized schema with an open column
+pacing dataframe: sorted DatetimeIndex with execution_target_exposure
+```
+
+Timing rule:
+
+```text
+decision at timestamp T -> planned execution at timestamp T+1 next bar open
+same-bar execution is never allowed
+drop the final decision row when no next bar is available
+```
+
+Each `ExecutionPlan` contains:
+
+```text
+decision_timestamp
+execution_timestamp
+risk_on_open
+risk_off_open
+execution_target_exposure
+risk_off_target_exposure
+action
+```
+
+`risk_off_target_exposure` is always `1.00 - execution_target_exposure`.
+Downstream portfolio accounting should consume execution plans and decide how
+to model fills, shares, cash, and equity. Those concerns intentionally remain
+outside this layer.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
