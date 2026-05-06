@@ -422,6 +422,43 @@ weak regimes, excessive transitions, delayed re-entry, or exposure patterns that
 deserve review. It is not an optimizer, and the results should not be used for
 parameter tuning without out-of-sample validation.
 
+## Signal Variant Comparison
+
+Run fixed signal-structure comparisons without changing the baseline signal
+engine:
+
+```powershell
+python run_signal_variant_comparison.py --start-date 2021-01-01 --end-date 2024-12-31 --initial-cash 100000 --max-step 0.10
+```
+
+The harness compares these explicitly coded variants:
+
+```text
+current_baseline
+trend_only
+trend_no_neutral
+slope_only
+recovery_filter
+```
+
+Each variant writes outputs under:
+
+```text
+outputs/variant_comparison/<variant_name>/
+```
+
+The aggregate files are:
+
+```text
+outputs/variant_comparison/summary.csv
+outputs/variant_comparison/equity_curve_comparison.png
+```
+
+Use this as diagnostic comparison of structural ideas, not optimization. A
+better-looking variant is a hypothesis to inspect, not a tuned answer. Avoid
+selecting rules purely from this in-sample comparison without separate
+out-of-sample validation.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
