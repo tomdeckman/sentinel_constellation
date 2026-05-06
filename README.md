@@ -306,6 +306,66 @@ Downstream validation, reporting, or research modules should consume the typed
 separate from accounting so performance reporting does not hide trading or
 portfolio assumptions.
 
+## URA/SGOV Backtest Runner
+
+The first end-to-end runner lives at `run_ura_sgov_backtest.py`. It orchestrates
+the existing single-purpose layers for one transparent URA risk-on / SGOV
+risk-off workflow.
+
+Run it from the repository root:
+
+```powershell
+python run_ura_sgov_backtest.py --start-date 2015-01-01 --end-date 2024-12-31 --initial-cash 100000 --max-step 0.10
+```
+
+Pipeline architecture:
+
+```text
+Yahoo Finance data loader
+-> indicator columns required by the signal contract
+-> signal engine
+-> exposure engine
+-> pacing engine
+-> execution planner
+-> portfolio tracker
+-> metrics engine
+```
+
+Outputs are written under `outputs/`:
+
+```text
+metrics.json
+portfolio_ledger.csv
+execution_plan.csv
+signal_frame.csv
+exposure_frame.csv
+pacing_frame.csv
+equity_curve.png
+```
+
+The runner validates non-empty inputs, overlapping date ranges, minimum
+lookback history, and sorted duplicate-free timestamps at each pipeline stage.
+Execution still follows the next-bar-open rule, so decisions never execute on
+the same bar.
+
+When `--start-date` is supplied, cached data is still filtered by the runner
+before indicators are calculated. If SGOV starts later than the requested date,
+the runner logs a warning and uses the first overlapping URA/SGOV date. Because
+the current indicators require a 200-day warmup, the first signal appears only
+after that effective start has enough lookback history.
+
+Current limitations:
+
+```text
+single URA/SGOV workflow only
+no parameter search
+no optimizer behavior
+no multi-allocator orchestration
+no share sizing, cash drag, commissions, slippage, taxes, or broker fills
+no live trading or broker APIs
+plotting is limited to a simple matplotlib equity curve
+```
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
