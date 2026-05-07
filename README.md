@@ -631,6 +631,7 @@ The migrated allocator configs are:
 ```text
 URA_SGOV
 MOO_SGOV
+PSCE_SGOV
 ```
 
 Both migrated allocators use the standardized two-state trend structure:
@@ -683,6 +684,44 @@ of the supported fixed signal structures, then run `python run_allocator.py
 <ALLOCATOR_NAME>`. The framework is meant to scale allocator research while
 preserving allocator independence. It is still research infrastructure, not a
 production trading system.
+
+## PSCE/SGOV Allocator
+
+`PSCE_SGOV` adds a small-cap energy cycle sleeve to the constellation:
+
+```text
+risk-on: PSCE
+risk-off: SGOV
+signal: standardized trend_no_neutral
+```
+
+The rationale is diversification across a different commodity-linked equity
+cycle. Uranium and broad agribusiness can behave differently from small-cap
+energy producers, so PSCE gives the constellation another independent
+macro-cycle expression while keeping the same defensive SGOV fallback.
+
+Run it through the generic allocator workflow:
+
+```powershell
+python run_allocator.py PSCE_SGOV --output-root outputs
+```
+
+Outputs are written under `outputs/PSCE_SGOV/` and include metrics, portfolio
+ledger, execution plan, signal/exposure/pacing frames, validation report, signal
+diagnostics, benchmark comparison, and equity curve. Benchmarks are buy-and-hold
+PSCE, buy-and-hold SGOV, static 50/50 PSCE/SGOV, and static 60/40 PSCE/SGOV.
+
+After running the allocator, include it in the constellation:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV --output-root outputs
+```
+
+The allocator expansion workflow stays intentionally simple: add a config,
+reuse the standardized two-state trend architecture, run the allocator, then
+rerun the equal-weight constellation. This expands allocator independence
+without optimization, parameter tuning, ML, leverage, broker APIs, or live
+trading.
 
 ## Implementation Path
 

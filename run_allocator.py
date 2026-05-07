@@ -7,12 +7,15 @@ import logging
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from allocator_registry import AllocatorConfig, load_allocator_config
+from analyze_signal_behavior import analyze_signal_behavior
+from analyze_ura_sgov_outputs import analyze_outputs
 from run_signal_variant_comparison import build_variant_signal_frame
 from run_ura_sgov_backtest import (
     MIN_LOOKBACK_ROWS,
@@ -45,6 +48,7 @@ def run_configured_allocator(
     initial_cash: float = 100_000.00,
     output_root: Path = Path("outputs"),
     data_loader: YahooFinanceDataLoader | None = None,
+    generate_reports: bool = True,
 ) -> dict[str, pd.DataFrame | dict[str, float | None]]:
     """Run the full pipeline for one allocator config."""
     output_dir = output_root / config.allocator_name
@@ -129,6 +133,8 @@ def run_configured_allocator(
         exposure_frame=exposure_frame,
         pacing_frame=pacing_frame,
     )
+    if generate_reports:
+        generate_allocator_reports(config=config, output_dir=output_dir)
 
     return {
         "metrics": metrics,
@@ -147,6 +153,7 @@ def run_allocator(
     initial_cash: float = 100_000.00,
     output_root: Path = Path("outputs"),
     data_loader: YahooFinanceDataLoader | None = None,
+    generate_reports: bool = True,
 ) -> dict[str, pd.DataFrame | dict[str, float | None]]:
     """Load an allocator config and run it."""
     config = load_allocator_config(config_name_or_path)
@@ -156,7 +163,257 @@ def run_allocator(
         initial_cash=initial_cash,
         output_root=output_root,
         data_loader=data_loader,
+        generate_reports=generate_reports,
     )
+
+
+def generate_allocator_reports(*, config: AllocatorConfig, output_dir: Path) -> None:
+    """Generate validation, diagnostics, and benchmark reports for one allocator."""
+    analyze_outputs(output_dir)
+    analyze_signal_behavior(output_dir)
+    comparison = analyze_allocator_benchmarks(config=config, output_dir=output_dir)
+    if comparison.empty:
+        raise AllocatorRunnerError(f"{config.allocator_name} benchmark report is empty")
+
+
+def analyze_allocator_benchmarks(
+    *,
+    config: AllocatorConfig,
+    output_dir: Path,
+) -> pd.DataFrame:
+    """Build fixed benchmark comparisons for a configured allocator."""
+    portfolio_ledger = _read_portfolio_ledger(output_dir / "portfolio_ledger.csv")
+    execution_plan = _read_execution_plan(output_dir / "execution_plan.csv")
+    benchmark_ledgers = build_allocator_benchmark_ledgers(
+        config=config,
+        execution_plan=execution_plan,
+        portfolio_ledger=portfolio_ledger,
+    )
+    strategy_metrics = _metrics_from_ledger(portfolio_ledger)
+    risk_on_benchmark = f"buy_and_hold_{config.risk_on_ticker}"
+    risk_on_metrics = _metrics_from_ledger(benchmark_ledgers[risk_on_benchmark])
+
+    rows = [
+        _benchmark_comparison_row(
+            strategy_name="strategy",
+            metrics=strategy_metrics,
+            risk_on_metrics=risk_on_metrics,
+            risk_on_ticker=config.risk_on_ticker,
+        )
+    ]
+    equity_curves = {"strategy": portfolio_ledger["portfolio_value"]}
+    for benchmark_name, benchmark_ledger in benchmark_ledgers.items():
+        rows.append(
+            _benchmark_comparison_row(
+                strategy_name=benchmark_name,
+                metrics=_metrics_from_ledger(benchmark_ledger),
+                risk_on_metrics=risk_on_metrics,
+                risk_on_ticker=config.risk_on_ticker,
+            )
+        )
+        equity_curves[benchmark_name] = benchmark_ledger["portfolio_value"]
+
+    comparison = pd.DataFrame(rows)
+    comparison.to_csv(output_dir / "benchmark_comparison.csv", index=False)
+    _write_benchmark_report(
+        config=config,
+        comparison=comparison,
+        output_path=output_dir / "benchmark_report.md",
+    )
+    _write_benchmark_chart(
+        config=config,
+        equity_curves=equity_curves,
+        output_path=output_dir / "benchmark_equity_curves.png",
+    )
+    return comparison
+
+
+def build_allocator_benchmark_ledgers(
+    *,
+    config: AllocatorConfig,
+    execution_plan: pd.DataFrame,
+    portfolio_ledger: pd.DataFrame,
+) -> dict[str, pd.DataFrame]:
+    """Build configured static benchmark ledgers from recorded execution prices."""
+    prices = _benchmark_prices(
+        execution_plan=execution_plan,
+        portfolio_ledger=portfolio_ledger,
+    )
+    initial_value = float(portfolio_ledger["portfolio_value"].iloc[0])
+    return {
+        benchmark_name: _static_weight_ledger(
+            prices=prices,
+            risk_on_weight=_benchmark_weight(benchmark_name, config=config),
+            initial_value=initial_value,
+        )
+        for benchmark_name in config.benchmark_definitions
+    }
+
+
+def _benchmark_weight(benchmark_name: str, *, config: AllocatorConfig) -> float:
+    static_50_50 = f"static_50_50_{config.risk_on_ticker}_{config.risk_off_ticker}"
+    static_60_40 = f"static_60_40_{config.risk_on_ticker}_{config.risk_off_ticker}"
+    if benchmark_name == f"buy_and_hold_{config.risk_on_ticker}":
+        return 1.0
+    if benchmark_name == f"buy_and_hold_{config.risk_off_ticker}":
+        return 0.0
+    if benchmark_name == static_50_50:
+        return 0.5
+    if benchmark_name == static_60_40:
+        return 0.6
+    raise AllocatorRunnerError(
+        f"Unsupported benchmark {benchmark_name!r} for {config.allocator_name}"
+    )
+
+
+def _benchmark_prices(
+    *,
+    execution_plan: pd.DataFrame,
+    portfolio_ledger: pd.DataFrame,
+) -> pd.DataFrame:
+    required = {"execution_timestamp", "risk_on_open", "risk_off_open"}
+    missing = sorted(required - set(execution_plan.columns))
+    if missing:
+        raise AllocatorRunnerError(f"execution_plan missing columns: {missing}")
+    prices = execution_plan.loc[
+        :,
+        ["execution_timestamp", "risk_on_open", "risk_off_open"],
+    ].copy()
+    prices["execution_timestamp"] = pd.to_datetime(prices["execution_timestamp"])
+    prices = prices.drop_duplicates("execution_timestamp", keep="last")
+    prices = prices.set_index("execution_timestamp").sort_index()
+    aligned_dates = prices.index.intersection(portfolio_ledger.index)
+    if len(aligned_dates) < 2:
+        raise AllocatorRunnerError("Not enough same-date benchmark observations")
+    return prices.loc[aligned_dates]
+
+
+def _static_weight_ledger(
+    *,
+    prices: pd.DataFrame,
+    risk_on_weight: float,
+    initial_value: float,
+) -> pd.DataFrame:
+    risk_off_weight = 1.0 - risk_on_weight
+    risk_on_return = prices["risk_on_open"].pct_change().fillna(0.0)
+    risk_off_return = prices["risk_off_open"].pct_change().fillna(0.0)
+    daily_return = risk_on_weight * risk_on_return + risk_off_weight * risk_off_return
+    portfolio_value = initial_value * (1.0 + daily_return).cumprod()
+    return pd.DataFrame(
+        {
+            "portfolio_value": portfolio_value,
+            "daily_return": daily_return,
+            "turnover": 0.0,
+        },
+        index=pd.DatetimeIndex(prices.index, name="date"),
+    )
+
+
+def _benchmark_comparison_row(
+    *,
+    strategy_name: str,
+    metrics: dict[str, float | None],
+    risk_on_metrics: dict[str, float | None],
+    risk_on_ticker: str,
+) -> dict[str, Any]:
+    total_return = metrics.get("total_return")
+    max_drawdown = metrics.get("max_drawdown")
+    risk_on_return = risk_on_metrics.get("total_return")
+    risk_on_drawdown = risk_on_metrics.get("max_drawdown")
+    return {
+        "strategy_name": strategy_name,
+        "total_return": total_return,
+        "CAGR": metrics.get("cagr"),
+        "max_drawdown": max_drawdown,
+        "Sharpe": metrics.get("sharpe_ratio"),
+        "Sortino": metrics.get("sortino_ratio"),
+        "volatility": metrics.get("volatility"),
+        f"outperformance_vs_buy_and_hold_{risk_on_ticker}": _safe_difference(
+            total_return,
+            risk_on_return,
+        ),
+        f"drawdown_reduction_vs_buy_and_hold_{risk_on_ticker}": _safe_difference(
+            max_drawdown,
+            risk_on_drawdown,
+        ),
+        "return_drawdown_ratio": _return_drawdown_ratio(total_return, max_drawdown),
+    }
+
+
+def _read_portfolio_ledger(path: Path) -> pd.DataFrame:
+    ledger = pd.read_csv(path, parse_dates=["date"])
+    return ledger.set_index("date").sort_index()
+
+
+def _read_execution_plan(path: Path) -> pd.DataFrame:
+    return pd.read_csv(
+        path,
+        parse_dates=["decision_timestamp", "execution_timestamp"],
+    )
+
+
+def _metrics_from_ledger(ledger: pd.DataFrame) -> dict[str, float | None]:
+    return _json_ready_metrics(asdict(MetricsEngine().calculate(ledger)))
+
+
+def _safe_difference(left: float | None, right: float | None) -> float | None:
+    if left is None or right is None:
+        return None
+    return float(left - right)
+
+
+def _return_drawdown_ratio(
+    total_return: float | None,
+    max_drawdown: float | None,
+) -> float | None:
+    if total_return is None or max_drawdown is None or max_drawdown == 0.0:
+        return None
+    return float(total_return / abs(max_drawdown))
+
+
+def _write_benchmark_report(
+    *,
+    config: AllocatorConfig,
+    comparison: pd.DataFrame,
+    output_path: Path,
+) -> None:
+    lines = [
+        f"# {config.allocator_name} Benchmark Comparison",
+        "",
+        "This report compares the allocator against fixed benchmarks.",
+        "It is diagnostic, not optimization.",
+        "",
+        "## Benchmarks",
+        "",
+        "\n".join(f"- {name}" for name in config.benchmark_definitions),
+        "",
+        "## Comparison Table",
+        "",
+        comparison.to_markdown(index=False),
+        "",
+    ]
+    output_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _write_benchmark_chart(
+    *,
+    config: AllocatorConfig,
+    equity_curves: dict[str, pd.Series],
+    output_path: Path,
+) -> None:
+    import matplotlib.pyplot as plt
+
+    figure, axis = plt.subplots(figsize=(10, 5))
+    for label, curve in equity_curves.items():
+        axis.plot(curve.index, curve, label=label)
+    axis.set_title(f"{config.allocator_name} Strategy vs Benchmarks")
+    axis.set_xlabel("Date")
+    axis.set_ylabel("Portfolio Value")
+    axis.grid(True, alpha=0.3)
+    axis.legend(fontsize="small")
+    figure.tight_layout()
+    figure.savefig(output_path, dpi=150)
+    plt.close(figure)
 
 
 def parse_args() -> argparse.Namespace:

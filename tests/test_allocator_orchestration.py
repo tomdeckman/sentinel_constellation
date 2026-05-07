@@ -30,6 +30,7 @@ class FakeLoader:
         self.frames = {
             "URA": _ohlcv_frame(start_close=100.0, daily_step=0.08),
             "MOO": _ohlcv_frame(start_close=80.0, daily_step=0.06),
+            "PSCE": _ohlcv_frame(start_close=60.0, daily_step=0.09),
             "SGOV": _ohlcv_frame(start_close=50.0, daily_step=0.01),
         }
 
@@ -95,7 +96,7 @@ def test_allocator_registration() -> None:
     """The default registry exposes the migrated allocator configs."""
     registry = registered_allocators()
 
-    assert {"URA_SGOV", "MOO_SGOV"}.issubset(registry)
+    assert {"URA_SGOV", "MOO_SGOV", "PSCE_SGOV"}.issubset(registry)
 
 
 def test_config_loading() -> None:
@@ -119,6 +120,18 @@ def test_ura_sgov_config_migration() -> None:
     assert config.risk_off_ticker == "SGOV"
     assert config.signal_structure == "trend_no_neutral"
     assert config.max_step == pytest.approx(0.10)
+
+
+def test_psce_sgov_config_loading() -> None:
+    """PSCE/SGOV uses the standardized two-state allocator architecture."""
+    config = load_allocator_config("PSCE_SGOV")
+
+    assert config.allocator_name == "PSCE_SGOV"
+    assert config.risk_on_ticker == "PSCE"
+    assert config.risk_off_ticker == "SGOV"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+    assert "buy_and_hold_PSCE" in config.benchmark_definitions
 
 
 def test_deterministic_repeatability() -> None:
@@ -266,6 +279,67 @@ def test_constellation_output_generation() -> None:
         "drawdown_curve.png",
     ]:
         assert (output_root / "constellation" / name).exists()
+
+
+def test_psce_sgov_output_generation() -> None:
+    """PSCE allocator writes core, benchmark, validation, and diagnostic outputs."""
+    output_root = Path("outputs/test_orchestration_psce_outputs")
+
+    result = run_allocator(
+        "PSCE_SGOV",
+        output_root=output_root,
+        data_loader=FakeLoader(),
+    )
+
+    assert set(result["signal_frame"]["regime_state"]).issubset(
+        {"bullish", "bearish"}
+    )
+    output_dir = output_root / "PSCE_SGOV"
+    for name in [
+        "metrics.json",
+        "portfolio_ledger.csv",
+        "execution_plan.csv",
+        "signal_frame.csv",
+        "exposure_frame.csv",
+        "pacing_frame.csv",
+        "equity_curve.png",
+        "benchmark_comparison.csv",
+        "benchmark_report.md",
+        "validation_report.md",
+        "signal_diagnostics.md",
+    ]:
+        assert (output_dir / name).exists()
+
+
+def test_three_allocator_orchestration() -> None:
+    """Constellation orchestration combines URA, MOO, and PSCE allocator outputs."""
+    output_root = Path("outputs/test_orchestration_three_allocators")
+    loader = FakeLoader()
+    for allocator_name in ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV"]:
+        run_allocator(
+            allocator_name,
+            output_root=output_root,
+            data_loader=loader,
+        )
+
+    first = run_constellation(
+        ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV"],
+        output_root=output_root,
+        output_dir=output_root / "constellation_first",
+        initial_value=100.0,
+    )
+    second = run_constellation(
+        ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV"],
+        output_root=output_root,
+        output_dir=output_root / "constellation_second",
+        initial_value=100.0,
+    )
+
+    ledger = first["constellation_ledger"]
+    weight_columns = [column for column in ledger.columns if column.endswith("_weight")]
+    assert len(weight_columns) == 3
+    assert ledger.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
+    pd.testing.assert_frame_equal(ledger, second["constellation_ledger"])
 
 
 def test_no_allocator_logic_mutation() -> None:

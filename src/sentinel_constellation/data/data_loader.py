@@ -35,7 +35,9 @@ class YahooFinanceDataLoader:
     """Load deterministic daily OHLCV data for supported ETFs from Yahoo Finance."""
 
     cache_dir: Path = Path("data/cache")
-    allowed_tickers: ClassVar[frozenset[str]] = frozenset({"URA", "MOO", "SGOV"})
+    allowed_tickers: ClassVar[frozenset[str]] = frozenset(
+        {"URA", "MOO", "PSCE", "SGOV"}
+    )
     columns: ClassVar[tuple[str, ...]] = (
         "open",
         "high",
