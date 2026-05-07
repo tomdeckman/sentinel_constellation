@@ -995,6 +995,46 @@ negative. The tradeoff is simple: slope confirmation may reduce false re-entry,
 but it can also delay upside participation. This is structural experimentation,
 not optimization or parameter search.
 
+## Staged Participation Comparison
+
+The staged participation harness studies recovery states between fully
+defensive and fully risk-on behavior:
+
+```powershell
+python run_staged_participation_comparison.py
+```
+
+It compares:
+
+```text
+binary_price_only: 100% above 200-day SMA, otherwise 0%
+staged_recovery: 100% above SMA, 50% when below SMA with 60-day return > 15%
+staged_delayed_exit: hold 100% for fewer than 5 closes below SMA, then exit
+staged_progressive_recovery: 75% above 20% 60-day return, 50% above 10%
+```
+
+The rationale is to evolve beyond binary trend logic without adding optimizer
+behavior. Recovery states can participate earlier in rebounds, while still
+keeping defensive architecture when price action remains weak. The survivability
+tradeoff is that partial recovery exposure may also participate in failed
+rallies.
+
+Outputs are written under `outputs/staged_participation_comparison/`:
+
+```text
+summary.csv
+participation_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+```
+
+Use this to inspect recovery participation effectiveness, recovery duration,
+partial-exposure efficiency, major-rally capture, and exposure persistence. It
+is structural experimentation, not optimization, parameter tuning, or a live
+trading rule change.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
