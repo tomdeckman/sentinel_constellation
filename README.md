@@ -959,6 +959,37 @@ to preserve survivability when the primary growth/risk engine struggles. No
 dynamic weighting, volatility targeting, risk parity, ML, leverage, or parameter
 search is included.
 
+## Current Research Frontier
+
+The current Sentinel Constellation research frontier is documented in
+`SENTINEL_CONSTELLATION_RESEARCH_LOCK.md`.
+
+Preferred structural candidate:
+
+```text
+recovery_quality_combined
+```
+
+This candidate supersedes raw staged progressive recovery by keeping partial
+recovery exposure only when short momentum, sustained rebound quality, and the
+60-day drawdown floor all pass. It is the current robustness-first frontier,
+not production or live trading logic.
+
+Current conclusion:
+
+```text
+staged_progressive_recovery: useful but too permissive
+recovery_persistence: rejected; sticky exposure during weak rebounds
+role-specific aggressive recovery: deferred; better CAGR/Sharpe but too much drawdown
+recovery_quality_combined: preferred current research candidate
+```
+
+Known limitations remain: CAGR is still below the long-term 20% target, max
+drawdown remains above the desired sub-30% target, time underwater is still
+high, and rally capture still needs improvement. The next phase should start
+from this documented frontier rather than layering complexity onto scattered
+experimental outputs.
+
 ## Trend Participation Comparison
 
 The trend participation comparison harness studies whether 200-day SMA slope
