@@ -17,6 +17,7 @@ SUPPORTED_SIGNAL_STRUCTURES = frozenset(
         "recovery_filter",
     }
 )
+SUPPORTED_ALLOCATOR_ROLES = frozenset({"return_engine", "diversifier", "stabilizer"})
 
 
 class AllocatorRegistryError(RuntimeError):
@@ -34,6 +35,7 @@ class AllocatorConfig:
     pacing_parameters: dict[str, float]
     start_date: str | None
     benchmark_definitions: tuple[str, ...]
+    allocator_role: str | None = None
 
     @property
     def max_step(self) -> float:
@@ -110,6 +112,7 @@ def _config_from_mapping(raw: dict[str, Any], *, source: Path) -> AllocatorConfi
         raise AllocatorRegistryError(f"{source} missing required fields: {missing}")
 
     allocator_name = _required_string(raw, "allocator_name", source=source)
+    allocator_role = _optional_allocator_role(raw, source=source)
     signal_structure = _required_string(raw, "signal_structure", source=source)
     if signal_structure not in SUPPORTED_SIGNAL_STRUCTURES:
         raise AllocatorRegistryError(
@@ -144,7 +147,20 @@ def _config_from_mapping(raw: dict[str, Any], *, source: Path) -> AllocatorConfi
         pacing_parameters=normalized_pacing,
         start_date=start_date,
         benchmark_definitions=tuple(benchmark_definitions),
+        allocator_role=allocator_role,
     )
+
+
+def _optional_allocator_role(raw: dict[str, Any], *, source: Path) -> str | None:
+    value = raw.get("allocator_role")
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in SUPPORTED_ALLOCATOR_ROLES:
+        raise AllocatorRegistryError(
+            f"{source} allocator_role must be one of "
+            f"{', '.join(sorted(SUPPORTED_ALLOCATOR_ROLES))}"
+        )
+    return value
 
 
 def _normalize_pacing_parameters(

@@ -2,6 +2,7 @@
   "allocator_name": "URA_SGOV",
   "risk_on_ticker": "URA",
   "risk_off_ticker": "SGOV",
+  "allocator_role": "diversifier",
   "signal_structure": "trend_no_neutral",
   "pacing_parameters": {
     "max_step": 0.1,

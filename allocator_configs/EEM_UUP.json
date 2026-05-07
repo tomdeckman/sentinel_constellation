@@ -2,6 +2,7 @@
   "allocator_name": "EEM_UUP",
   "risk_on_ticker": "EEM",
   "risk_off_ticker": "UUP",
+  "allocator_role": "stabilizer",
   "signal_structure": "trend_no_neutral",
   "pacing_parameters": {
     "max_step": 0.1,

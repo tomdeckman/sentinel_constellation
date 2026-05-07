@@ -916,6 +916,49 @@ constellation for now due to correlation redundancy with other commodity and
 energy-sensitive sleeves. This is a structural research choice, not an
 optimization result.
 
+## Role-Based Constellation Weighting
+
+The constellation runner supports optional static allocator roles:
+
+```text
+return_engine
+diversifier
+stabilizer
+```
+
+The initial research map is:
+
+```text
+return_engine: USD_UUP
+diversifier: URA_SGOV, MOO_SGOV, BDRY_SGOV, FXA_FXY
+stabilizer: EEM_UUP
+```
+
+The initial static role allocation is:
+
+```text
+return_engine: 40%
+diversifier: 50%
+stabilizer: 10%
+```
+
+Allocators remain equally weighted inside each role. If no role weights are
+passed, the runner keeps the original equal-weight behavior.
+
+Run the active role-weighted constellation:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV USD_UUP EEM_UUP BDRY_SGOV FXA_FXY --return-engine-weight 0.40 --diversifier-weight 0.50 --stabilizer-weight 0.10 --output-root outputs
+```
+
+Role weighting is structural portfolio engineering, not optimization. The goal
+is to improve participation efficiency without letting one sleeve dominate the
+entire portfolio. The tradeoff is explicit: a larger return-engine allocation
+can improve upside participation, while diversifier and stabilizer sleeves aim
+to preserve survivability when the primary growth/risk engine struggles. No
+dynamic weighting, volatility targeting, risk parity, ML, leverage, or parameter
+search is included.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:

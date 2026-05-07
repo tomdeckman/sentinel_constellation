@@ -2,6 +2,7 @@
   "allocator_name": "USD_UUP",
   "risk_on_ticker": "USD",
   "risk_off_ticker": "UUP",
+  "allocator_role": "return_engine",
   "signal_structure": "trend_no_neutral",
   "pacing_parameters": {
     "max_step": 0.1,

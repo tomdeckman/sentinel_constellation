@@ -2,6 +2,7 @@
   "allocator_name": "FXA_FXY",
   "risk_on_ticker": "FXA",
   "risk_off_ticker": "FXY",
+  "allocator_role": "diversifier",
   "signal_structure": "trend_no_neutral",
   "pacing_parameters": {
     "max_step": 0.1,
