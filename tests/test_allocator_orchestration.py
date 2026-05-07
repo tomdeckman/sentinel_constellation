@@ -1,0 +1,313 @@
+"""Tests for allocator registry and scalable orchestration."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from allocator_registry import (  # noqa: E402
+    load_allocator_config,
+    registered_allocators,
+)
+from run_allocator import run_allocator  # noqa: E402
+from run_constellation import (  # noqa: E402
+    align_allocator_ledgers,
+    build_equal_weight_constellation,
+    run_constellation,
+)
+from run_constellation_two_allocator import file_hash  # noqa: E402
+
+
+class FakeLoader:
+    """Deterministic in-memory loader for configured allocator tests."""
+
+    def __init__(self) -> None:
+        self.frames = {
+            "URA": _ohlcv_frame(start_close=100.0, daily_step=0.08),
+            "MOO": _ohlcv_frame(start_close=80.0, daily_step=0.06),
+            "SGOV": _ohlcv_frame(start_close=50.0, daily_step=0.01),
+        }
+
+    def fetch_ohlcv(
+        self,
+        ticker: str,
+        *,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> pd.DataFrame:
+        del start, end
+        return self.frames[ticker].copy()
+
+
+def _ohlcv_frame(start_close: float, daily_step: float) -> pd.DataFrame:
+    periods = 1200
+    index = pd.date_range("2019-01-01", periods=periods, freq="D", name="date")
+    cycle = pd.Series(
+        [((position % 90) - 45) * 0.03 for position in range(periods)],
+        index=index,
+    )
+    close = pd.Series(
+        [start_close + daily_step * position for position in range(periods)],
+        index=index,
+    ) + cycle
+    return pd.DataFrame(
+        {
+            "open": close - 0.05,
+            "high": close + 0.25,
+            "low": close - 0.25,
+            "close": close,
+            "adj_close": close,
+            "volume": [1000] * periods,
+        },
+        index=index,
+    )
+
+
+def _write_allocator_ledger(
+    output_root: Path,
+    allocator_name: str,
+    *,
+    start: str,
+    values: list[float],
+) -> Path:
+    allocator_dir = output_root / allocator_name
+    allocator_dir.mkdir(parents=True, exist_ok=True)
+    dates = pd.date_range(start, periods=len(values), freq="D", name="date")
+    portfolio_value = pd.Series(values, index=dates, dtype="float64")
+    ledger = pd.DataFrame(
+        {
+            "date": dates,
+            "portfolio_value": portfolio_value.to_numpy(),
+            "daily_return": portfolio_value.pct_change().fillna(0.0).to_numpy(),
+            "turnover": [0.0] * len(values),
+        }
+    )
+    ledger.to_csv(allocator_dir / "portfolio_ledger.csv", index=False)
+    return allocator_dir / "portfolio_ledger.csv"
+
+
+def test_allocator_registration() -> None:
+    """The default registry exposes the migrated allocator configs."""
+    registry = registered_allocators()
+
+    assert {"URA_SGOV", "MOO_SGOV"}.issubset(registry)
+
+
+def test_config_loading() -> None:
+    """Allocator configs expose the required orchestration fields."""
+    config = load_allocator_config("MOO_SGOV")
+
+    assert config.allocator_name == "MOO_SGOV"
+    assert config.risk_on_ticker == "MOO"
+    assert config.risk_off_ticker == "SGOV"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+    assert "buy_and_hold_MOO" in config.benchmark_definitions
+
+
+def test_ura_sgov_config_migration() -> None:
+    """URA/SGOV now uses the same two-state trend structure as MOO/SGOV."""
+    config = load_allocator_config("URA_SGOV")
+
+    assert config.allocator_name == "URA_SGOV"
+    assert config.risk_on_ticker == "URA"
+    assert config.risk_off_ticker == "SGOV"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+
+
+def test_deterministic_repeatability() -> None:
+    """Migrated URA allocator runs are deterministic over the same input data."""
+    first = run_allocator(
+        "URA_SGOV",
+        output_root=Path("outputs/test_orchestration_repeat_first"),
+        data_loader=FakeLoader(),
+    )
+    second = run_allocator(
+        "URA_SGOV",
+        output_root=Path("outputs/test_orchestration_repeat_second"),
+        data_loader=FakeLoader(),
+    )
+
+    assert first["metrics"] == second["metrics"]
+    pd.testing.assert_frame_equal(first["portfolio_ledger"], second["portfolio_ledger"])
+    pd.testing.assert_frame_equal(first["signal_frame"], second["signal_frame"])
+
+
+def test_ura_sgov_generates_no_neutral_regimes() -> None:
+    """Trend-no-neutral URA config produces only bullish or bearish regimes."""
+    result = run_allocator(
+        "URA_SGOV",
+        output_root=Path("outputs/test_orchestration_ura_no_neutral"),
+        data_loader=FakeLoader(),
+    )
+
+    signal_frame = result["signal_frame"]
+    assert set(signal_frame["regime_state"]).issubset({"bullish", "bearish"})
+    assert "neutral" not in set(signal_frame["regime_state"])
+
+
+def test_multi_allocator_alignment() -> None:
+    """Constellation alignment uses the shared date intersection."""
+    ledgers = {
+        "ALLOC_A": pd.read_csv(
+            _write_allocator_ledger(
+                Path("outputs/test_orchestration_alignment"),
+                "ALLOC_A",
+                start="2024-01-01",
+                values=[100.0, 101.0, 102.0, 103.0],
+            ),
+            parse_dates=["date"],
+        ).set_index("date"),
+        "ALLOC_B": pd.read_csv(
+            _write_allocator_ledger(
+                Path("outputs/test_orchestration_alignment"),
+                "ALLOC_B",
+                start="2024-01-03",
+                values=[200.0, 202.0, 204.0, 206.0],
+            ),
+            parse_dates=["date"],
+        ).set_index("date"),
+    }
+
+    aligned = align_allocator_ledgers(ledgers)
+
+    assert aligned["ALLOC_A"].index.min() == pd.Timestamp("2024-01-03")
+    assert aligned["ALLOC_A"].index.max() == pd.Timestamp("2024-01-04")
+    assert aligned["ALLOC_A"].index.equals(aligned["ALLOC_B"].index)
+
+
+def test_equal_weight_correctness() -> None:
+    """Equal-weight constellation returns average allocator daily returns."""
+    output_root = Path("outputs/test_orchestration_equal_weight")
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_A",
+        start="2024-01-01",
+        values=[100.0, 110.0, 121.0],
+    )
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_B",
+        start="2024-01-01",
+        values=[100.0, 100.0, 90.0],
+    )
+    result = run_constellation(
+        ["ALLOC_A", "ALLOC_B"],
+        output_root=output_root,
+        output_dir=output_root / "constellation",
+        initial_value=100.0,
+    )
+    ledger = result["constellation_ledger"]
+
+    assert ledger["daily_return"].iloc[1] == pytest.approx(0.05)
+    assert ledger["daily_return"].iloc[2] == pytest.approx(0.0)
+    assert ledger["portfolio_value"].iloc[-1] == pytest.approx(105.0)
+    weight_columns = [column for column in ledger.columns if column.endswith("_weight")]
+    assert ledger.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
+
+
+def test_output_creation() -> None:
+    """Constellation orchestration writes required portfolio artifacts."""
+    output_root = Path("outputs/test_orchestration_output_creation")
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_A",
+        start="2024-01-01",
+        values=[100.0, 101.0, 102.0],
+    )
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_B",
+        start="2024-01-01",
+        values=[100.0, 99.0, 101.0],
+    )
+    output_dir = output_root / "constellation"
+
+    run_constellation(
+        ["ALLOC_A", "ALLOC_B"],
+        output_root=output_root,
+        output_dir=output_dir,
+    )
+
+    for name in [
+        "constellation_ledger.csv",
+        "metrics.json",
+        "constellation_report.md",
+        "equity_curve.png",
+        "drawdown_curve.png",
+    ]:
+        assert (output_dir / name).exists()
+
+
+def test_constellation_output_generation() -> None:
+    """The migrated URA and MOO allocator outputs feed constellation reporting."""
+    output_root = Path("outputs/test_orchestration_constellation_outputs")
+    loader = FakeLoader()
+    run_allocator("URA_SGOV", output_root=output_root, data_loader=loader)
+    run_allocator("MOO_SGOV", output_root=output_root, data_loader=loader)
+
+    run_constellation(
+        ["URA_SGOV", "MOO_SGOV"],
+        output_root=output_root,
+        output_dir=output_root / "constellation",
+    )
+
+    for name in [
+        "constellation_ledger.csv",
+        "metrics.json",
+        "constellation_report.md",
+        "equity_curve.png",
+        "drawdown_curve.png",
+    ]:
+        assert (output_root / "constellation" / name).exists()
+
+
+def test_no_allocator_logic_mutation() -> None:
+    """Generic orchestration does not mutate existing allocator strategy files."""
+    tracked_files = [
+        Path("run_ura_sgov_backtest.py"),
+        Path("run_moo_sgov_backtest.py"),
+        Path("run_signal_variant_comparison.py"),
+        Path("src/sentinel_constellation/signals/signal_engine.py"),
+    ]
+    before = {path: file_hash(path) for path in tracked_files}
+
+    run_allocator(
+        "URA_SGOV",
+        output_root=Path("outputs/test_orchestration_no_mutation"),
+        data_loader=FakeLoader(),
+    )
+
+    after = {path: file_hash(path) for path in tracked_files}
+    assert before == after
+
+
+def test_build_equal_weight_constellation_accepts_three_allocators() -> None:
+    """Portfolio construction scales beyond the first two allocators."""
+    dates = pd.date_range("2024-01-01", periods=3, freq="D", name="date")
+    ledgers = {
+        f"ALLOC_{name}": pd.DataFrame(
+            {
+                "portfolio_value": [100.0, 101.0, 102.0],
+                "daily_return": [0.0, 0.01, 102.0 / 101.0 - 1.0],
+            },
+            index=dates,
+        )
+        for name in ["A", "B", "C"]
+    }
+
+    constellation = build_equal_weight_constellation(ledgers, initial_value=100.0)
+
+    weight_columns = [
+        column for column in constellation.columns if column.endswith("_weight")
+    ]
+    assert len(weight_columns) == 3
+    assert (
+        constellation.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
+    )

@@ -1,0 +1,16 @@
+{
+  "allocator_name": "MOO_SGOV",
+  "risk_on_ticker": "MOO",
+  "risk_off_ticker": "SGOV",
+  "signal_structure": "trend_no_neutral",
+  "pacing_parameters": {
+    "max_step": 0.1
+  },
+  "start_date": "2021-01-01",
+  "benchmark_definitions": [
+    "buy_and_hold_MOO",
+    "buy_and_hold_SGOV",
+    "static_50_50_MOO_SGOV",
+    "static_60_40_MOO_SGOV"
+  ]
+}

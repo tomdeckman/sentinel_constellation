@@ -611,6 +611,79 @@ it is restricted to existing allocator ledgers, the buy-and-hold URA, buy-and-
 hold MOO, and static 50/50 URA/MOO benchmark rows are ledger-only proxies rather
 than raw ETF buy-and-hold benchmarks.
 
+## Allocator Orchestration
+
+Allocator definitions now live in `allocator_configs/` and are loaded through
+`allocator_registry.py`. A config defines:
+
+```text
+allocator_name
+risk_on_ticker
+risk_off_ticker
+signal_structure
+pacing_parameters
+start_date
+benchmark_definitions
+```
+
+The migrated allocator configs are:
+
+```text
+URA_SGOV
+MOO_SGOV
+```
+
+Both migrated allocators use the standardized two-state trend structure:
+
+```text
+bullish: close > 200-day SMA and 200-day SMA slope > 0
+bearish/risk-off: otherwise
+```
+
+The neutral regime was removed from `URA_SGOV` to make allocator behavior easier
+to compare across the constellation and to reduce intermediate exposure churn.
+This is a structural simplification, not optimization: pacing, execution timing,
+portfolio accounting, benchmark reporting, diagnostics, and all downstream
+research infrastructure remain unchanged.
+
+Run one allocator from its config:
+
+```powershell
+python run_allocator.py URA_SGOV --output-root outputs
+python run_allocator.py MOO_SGOV --output-root outputs
+```
+
+This writes each allocator under:
+
+```text
+outputs/<allocator_name>/
+```
+
+The generic runner preserves the existing layer order: data loading, indicators,
+signals, exposure, pacing, execution planning, portfolio accounting, metrics,
+and output writing. It does not add optimizer behavior, parameter search,
+dynamic allocation, leverage, live trading, broker APIs, ML, or multithreading.
+
+Build a constellation portfolio from completed allocator outputs:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV --output-root outputs
+```
+
+The constellation runner reads existing `portfolio_ledger.csv` files, aligns
+all allocators on overlapping dates, and builds a daily rebalanced equal-weight
+portfolio across every included allocator. Outputs are written under:
+
+```text
+outputs/constellation/
+```
+
+To add a new allocator, create a JSON config in `allocator_configs/`, choose one
+of the supported fixed signal structures, then run `python run_allocator.py
+<ALLOCATOR_NAME>`. The framework is meant to scale allocator research while
+preserving allocator independence. It is still research infrastructure, not a
+production trading system.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
