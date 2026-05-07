@@ -634,6 +634,7 @@ MOO_SGOV
 PSCE_SGOV
 USD_UUP
 EEM_UUP
+BDRY_SGOV
 ```
 
 Both migrated allocators use the standardized two-state trend structure:
@@ -829,6 +830,49 @@ This follows the same expansion pattern: add a config, reuse existing pipeline
 layers, run the allocator, then rerun the equal-weight constellation. No dynamic
 weighting, parameter search, ML, leverage, broker APIs, or live trading are
 introduced.
+
+## BDRY/SGOV Allocator
+
+`BDRY_SGOV` adds a shipping / dry bulk freight-cycle sleeve:
+
+```text
+risk-on: BDRY
+risk-off: SGOV
+signal: standardized trend_no_neutral
+pacing: asymmetric
+```
+
+The rationale is to test an allocator tied to global trade volumes, commodity
+movement, vessel supply/demand, and freight-rate cycles. Those drivers can
+diverge from uranium, agriculture, energy equities, semiconductors, and
+emerging markets. `SGOV` remains the defensive/risk-off asset to keep the
+allocator parked in short-duration Treasury collateral when the freight cycle is
+not in an uptrend.
+
+Important caveat: `BDRY` tracks dry bulk freight futures, not shipping equities.
+Its returns can be materially affected by futures roll yield, contango,
+backwardation, contract liquidity, index methodology, and tracking differences
+versus spot freight rates or shipping stocks. Treat this as a research prototype
+only; no futures-specific risk controls, roll modeling, liquidity modeling, or
+live-trading safeguards are included.
+
+Run it through the same allocator workflow:
+
+```powershell
+python run_allocator.py BDRY_SGOV --output-root outputs
+```
+
+Outputs are written under `outputs/BDRY_SGOV/` and include metrics, portfolio
+ledger, execution plan, signal/exposure/pacing frames, validation report, signal
+diagnostics, pacing diagnostics, benchmark comparison, and equity curve.
+Benchmarks are buy-and-hold BDRY, buy-and-hold SGOV, static 50/50 BDRY/SGOV,
+and static 60/40 BDRY/SGOV.
+
+Include it in the expanded constellation:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV USD_UUP EEM_UUP BDRY_SGOV --output-root outputs
+```
 
 ## Implementation Path
 

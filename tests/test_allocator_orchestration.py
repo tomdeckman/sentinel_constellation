@@ -28,6 +28,7 @@ class FakeLoader:
 
     def __init__(self) -> None:
         self.frames = {
+            "BDRY": _ohlcv_frame(start_close=30.0, daily_step=0.05),
             "EEM": _ohlcv_frame(start_close=45.0, daily_step=0.04),
             "URA": _ohlcv_frame(start_close=100.0, daily_step=0.08),
             "MOO": _ohlcv_frame(start_close=80.0, daily_step=0.06),
@@ -105,6 +106,7 @@ def test_allocator_registration() -> None:
         "PSCE_SGOV",
         "USD_UUP",
         "EEM_UUP",
+        "BDRY_SGOV",
     }.issubset(registry)
 
 
@@ -177,6 +179,21 @@ def test_eem_uup_config_loading() -> None:
     assert config.max_step_down == pytest.approx(0.10)
     assert "buy_and_hold_EEM" in config.benchmark_definitions
     assert "static_60_40_EEM_UUP" in config.benchmark_definitions
+
+
+def test_bdry_sgov_config_loading() -> None:
+    """BDRY/SGOV uses standardized trend rules and asymmetric pacing."""
+    config = load_allocator_config("BDRY_SGOV")
+
+    assert config.allocator_name == "BDRY_SGOV"
+    assert config.risk_on_ticker == "BDRY"
+    assert config.risk_off_ticker == "SGOV"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
+    assert "buy_and_hold_BDRY" in config.benchmark_definitions
+    assert "static_60_40_BDRY_SGOV" in config.benchmark_definitions
 
 
 def test_deterministic_repeatability() -> None:
@@ -438,11 +455,58 @@ def test_eem_uup_output_generation() -> None:
         assert (output_dir / name).exists()
 
 
-def test_five_allocator_orchestration() -> None:
-    """Constellation combines URA, MOO, PSCE, USD, and EEM allocator outputs."""
-    output_root = Path("outputs/test_orchestration_five_allocators")
+def test_bdry_sgov_output_generation() -> None:
+    """BDRY allocator writes core, benchmark, validation, and pacing diagnostics."""
+    output_root = Path("outputs/test_orchestration_bdry_outputs")
+
+    result = run_allocator(
+        "BDRY_SGOV",
+        output_root=output_root,
+        data_loader=FakeLoader(),
+    )
+
+    assert set(result["signal_frame"]["regime_state"]).issubset(
+        {"bullish", "bearish"}
+    )
+    output_dir = output_root / "BDRY_SGOV"
+    comparison = pd.read_csv(output_dir / "benchmark_comparison.csv")
+    assert set(comparison["strategy_name"]) == {
+        "strategy",
+        "buy_and_hold_BDRY",
+        "buy_and_hold_SGOV",
+        "static_50_50_BDRY_SGOV",
+        "static_60_40_BDRY_SGOV",
+    }
+    for name in [
+        "metrics.json",
+        "portfolio_ledger.csv",
+        "execution_plan.csv",
+        "signal_frame.csv",
+        "exposure_frame.csv",
+        "pacing_frame.csv",
+        "equity_curve.png",
+        "benchmark_comparison.csv",
+        "benchmark_report.md",
+        "validation_report.md",
+        "signal_diagnostics.md",
+        "pacing_diagnostics.csv",
+        "pacing_diagnostics.md",
+    ]:
+        assert (output_dir / name).exists()
+
+
+def test_six_allocator_orchestration() -> None:
+    """Constellation combines all six configured allocator outputs."""
+    output_root = Path("outputs/test_orchestration_six_allocators")
     loader = FakeLoader()
-    allocator_names = ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV", "USD_UUP", "EEM_UUP"]
+    allocator_names = [
+        "URA_SGOV",
+        "MOO_SGOV",
+        "PSCE_SGOV",
+        "USD_UUP",
+        "EEM_UUP",
+        "BDRY_SGOV",
+    ]
     for allocator_name in allocator_names:
         run_allocator(
             allocator_name,
@@ -465,14 +529,14 @@ def test_five_allocator_orchestration() -> None:
 
     ledger = first["constellation_ledger"]
     weight_columns = [column for column in ledger.columns if column.endswith("_weight")]
-    assert len(weight_columns) == 5
+    assert len(weight_columns) == 6
     assert ledger.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
     pd.testing.assert_frame_equal(ledger, second["constellation_ledger"])
 
 
-def test_five_allocator_overlapping_date_alignment() -> None:
-    """Five allocator constellation uses the common overlapping date range."""
-    output_root = Path("outputs/test_orchestration_five_alignment")
+def test_six_allocator_overlapping_date_alignment() -> None:
+    """Six allocator constellation uses the common overlapping date range."""
+    output_root = Path("outputs/test_orchestration_six_alignment")
     _write_allocator_ledger(
         output_root,
         "ALLOC_A",
@@ -503,9 +567,15 @@ def test_five_allocator_overlapping_date_alignment() -> None:
         start="2024-01-02",
         values=[90.0, 91.0, 92.0, 93.0],
     )
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_F",
+        start="2024-01-03",
+        values=[110.0, 111.0, 112.0],
+    )
 
     result = run_constellation(
-        ["ALLOC_A", "ALLOC_B", "ALLOC_C", "ALLOC_D", "ALLOC_E"],
+        ["ALLOC_A", "ALLOC_B", "ALLOC_C", "ALLOC_D", "ALLOC_E", "ALLOC_F"],
         output_root=output_root,
         output_dir=output_root / "constellation",
     )

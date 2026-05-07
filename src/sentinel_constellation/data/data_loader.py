@@ -36,7 +36,7 @@ class YahooFinanceDataLoader:
 
     cache_dir: Path = Path("data/cache")
     allowed_tickers: ClassVar[frozenset[str]] = frozenset(
-        {"EEM", "URA", "MOO", "PSCE", "SGOV", "USD", "UUP"}
+        {"BDRY", "EEM", "URA", "MOO", "PSCE", "SGOV", "USD", "UUP"}
     )
     columns: ClassVar[tuple[str, ...]] = (
         "open",
