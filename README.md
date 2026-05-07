@@ -959,6 +959,42 @@ to preserve survivability when the primary growth/risk engine struggles. No
 dynamic weighting, volatility targeting, risk parity, ML, leverage, or parameter
 search is included.
 
+## Trend Participation Comparison
+
+The trend participation comparison harness studies whether 200-day SMA slope
+confirmation delays recovery re-entry or misses too much upside:
+
+```powershell
+python run_trend_structure_comparison.py
+```
+
+It compares four fixed structures across the active allocator stack:
+
+```text
+slope_confirmed: close > 200-day SMA and SMA slope > 0
+price_only: close > 200-day SMA
+recovery_accelerated: close > 200-day SMA or 60-day return > 15%
+delayed_exit: close > 200-day SMA with bearish exit after 5 closes below SMA
+```
+
+The harness preserves asymmetric pacing, deterministic next-bar execution, and
+static role-based constellation weighting. Outputs are written under
+`outputs/trend_structure_comparison/`:
+
+```text
+summary.csv
+participation_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+```
+
+Use this to inspect recovery lag, bearish-exit lag, missed major rallies, and
+the percentage of days above the 200-day SMA while slope confirmation remains
+negative. The tradeoff is simple: slope confirmation may reduce false re-entry,
+but it can also delay upside participation. This is structural experimentation,
+not optimization or parameter search.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
