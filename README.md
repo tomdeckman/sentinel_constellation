@@ -632,6 +632,7 @@ The migrated allocator configs are:
 URA_SGOV
 MOO_SGOV
 PSCE_SGOV
+USD_UUP
 ```
 
 Both migrated allocators use the standardized two-state trend structure:
@@ -722,6 +723,47 @@ reuse the standardized two-state trend architecture, run the allocator, then
 rerun the equal-weight constellation. This expands allocator independence
 without optimization, parameter tuning, ML, leverage, broker APIs, or live
 trading.
+
+## USD/UUP Allocator
+
+`USD_UUP` adds a semiconductor/liquidity-cycle sleeve to the constellation:
+
+```text
+risk-on: USD
+risk-off: UUP
+signal: standardized trend_no_neutral
+```
+
+The rationale is to test a different macro driver from uranium, agriculture,
+and energy. Semiconductors often respond to liquidity cycles, capital spending,
+AI/data-center demand, and risk appetite in ways that can diverge from
+commodity-linked allocators. `UUP` is used as the defensive/risk-off asset to
+represent U.S. dollar strength and liquidity stress periods rather than short
+duration Treasury collateral.
+
+Important caveat: `USD` is a 2x daily leveraged semiconductor ETF. Daily
+resetting creates path dependency, compounding drag, and potentially large
+tracking differences versus a simple two-times long semiconductor exposure over
+multi-day horizons. This allocator is a research prototype only; it does not add
+leverage management, volatility targeting, broker controls, or live-trading
+safeguards.
+
+Run it through the generic allocator workflow:
+
+```powershell
+python run_allocator.py USD_UUP --output-root outputs
+```
+
+Outputs are written under `outputs/USD_UUP/` and include metrics, portfolio
+ledger, execution plan, signal/exposure/pacing frames, validation report, signal
+diagnostics, benchmark comparison, and equity curve. Benchmarks are buy-and-hold
+USD, buy-and-hold UUP, static 50/50 USD/UUP, and static 60/40 USD/UUP.
+
+Include it in the expanded constellation:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV USD_UUP --output-root outputs
+```
 
 ## Implementation Path
 
