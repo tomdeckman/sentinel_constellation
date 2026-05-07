@@ -1035,6 +1035,156 @@ partial-exposure efficiency, major-rally capture, and exposure persistence. It
 is structural experimentation, not optimization, parameter tuning, or a live
 trading rule change.
 
+## Recovery Persistence Comparison
+
+The recovery persistence harness studies whether partial recovery exposure can
+be held briefly after the initial recovery trigger fades, without accepting the
+larger drawdown penalty seen in blunt delayed exits:
+
+```powershell
+python run_recovery_persistence_comparison.py
+```
+
+It compares:
+
+```text
+staged_progressive_recovery_baseline
+recovery_persistence_3
+recovery_persistence_5
+recovery_decay
+recovery_hysteresis
+```
+
+Persistence keeps prior recovery exposure for a fixed number of days, but exits
+immediately if the 60-day return turns negative. Decay steps exposure down from
+50% to 25% before exiting. Hysteresis remains in recovery until the 60-day
+return drops below 5% or the 10-day return falls below -7%.
+
+Outputs are written under `outputs/recovery_persistence_comparison/`:
+
+```text
+summary.csv
+recovery_persistence_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+recovery_state_timeline.png
+```
+
+Use this to compare rally capture improvement versus drawdown cost, failed
+recovery exposure cost, persistence stickiness, and whether stronger results
+come from better participation or merely higher average exposure. This is
+structural experimentation, not optimization, ML, parameter search, or a live
+trading rule change.
+
+## Recovery Quality Comparison
+
+The recovery quality harness studies the next step after persistence testing:
+do not hold weak recoveries longer; instead, allow partial recovery exposure
+only when the rebound shows better structural quality.
+
+```powershell
+python run_recovery_quality_comparison.py
+```
+
+It compares:
+
+```text
+staged_progressive_recovery_baseline
+recovery_quality_short_momentum
+recovery_quality_drawdown_floor
+recovery_quality_sustained_rebound
+recovery_quality_breadth_quorum
+recovery_quality_combined
+```
+
+The baseline keeps staged progressive recovery: 100% above the 200-day SMA,
+75% when below the SMA with a 60-day return above 20%, and 50% when below the
+SMA with a 60-day return above 10%. The quality filters keep that structure but
+reject recovery exposure when short momentum, drawdown condition, sustained
+rebound quality, or cross-allocator breadth is not strong enough.
+
+Persistence was rejected as a research direction because it added sticky
+exposure during poor rebounds and did not improve the participation/drawdown
+tradeoff. Quality filtering is different: it does not extend recovery exposure
+after signals fade. It asks whether the original recovery entry should be
+accepted at all.
+
+Outputs are written under `outputs/recovery_quality_comparison/`:
+
+```text
+summary.csv
+recovery_quality_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+recovery_quality_timeline.png
+```
+
+Use this to compare failed recovery cost versus lost rally capture, identify
+filters that merely suppress exposure, and inspect whether breadth confirmation
+helps or hurts. This is structural experimentation, not optimization, ML,
+parameter search, dynamic weighting, or a live trading rule change.
+
+## Role-Specific Recovery Comparison
+
+The role-specific recovery harness tests whether recovery participation should
+differ by allocator role after combined recovery quality filtering improved the
+participation/survivability tradeoff:
+
+```powershell
+python run_role_specific_recovery_comparison.py
+```
+
+It preserves the static constellation role weights:
+
+```text
+return_engine = 40%
+diversifier = 50%
+stabilizer = 10%
+```
+
+It compares:
+
+```text
+recovery_quality_combined_baseline
+return_engine_aggressive_recovery
+stabilizer_defensive_recovery
+diversifier_filtered_recovery
+asymmetric_role_recovery
+```
+
+The return engine is tested with looser staged progressive recovery because its
+job is participation efficiency. Diversifiers are tested with quality filters,
+including a stricter drawdown floor, because their job is orthogonal
+participation without accepting every weak rebound. The stabilizer is tested
+with trend-only behavior because its job is survivability rather than recovery
+capture.
+
+This follows the recovery quality result without adding optimization. The test
+does not alter role weights, introduce dynamic allocation, tune parameters, add
+leverage, or change allocator configs.
+
+Outputs are written under `outputs/role_specific_recovery_comparison/`:
+
+```text
+summary.csv
+role_specific_recovery_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+role_exposure_timeline.png
+```
+
+Use this to inspect whether improvements come from structural specialization
+or simply from higher average exposure, and to decide whether return engines,
+diversifiers, and stabilizers should use distinct recovery participation
+policies. This is structural experimentation, not optimization, ML, dynamic
+weighting, leverage, or a live trading rule change.
+
 ## Implementation Path
 
 Start incrementally by defining stable interfaces before adding behavior:
