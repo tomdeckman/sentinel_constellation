@@ -635,6 +635,7 @@ PSCE_SGOV
 USD_UUP
 EEM_UUP
 BDRY_SGOV
+FXA_FXY
 ```
 
 Both migrated allocators use the standardized two-state trend structure:
@@ -873,6 +874,47 @@ Include it in the expanded constellation:
 ```powershell
 python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV USD_UUP EEM_UUP BDRY_SGOV --output-root outputs
 ```
+
+## FXA/FXY Allocator
+
+`FXA_FXY` adds an AUD/JPY carry/risk sleeve:
+
+```text
+risk-on: FXA
+risk-off: FXY
+signal: standardized trend_no_neutral
+pacing: asymmetric
+```
+
+The rationale is to add a foreign-exchange macro driver that is more orthogonal
+to the current commodity, equity, shipping, emerging-market, and semiconductor
+sleeves. Australian dollar exposure often behaves like a global growth,
+commodity-demand, and carry-sensitive risk asset, while Japanese yen exposure
+has historically acted more defensively during risk-off, deleveraging, and
+liquidity-stress episodes.
+
+Run it through the same allocator workflow:
+
+```powershell
+python run_allocator.py FXA_FXY --output-root outputs
+```
+
+Outputs are written under `outputs/FXA_FXY/` and include metrics, portfolio
+ledger, execution plan, signal/exposure/pacing frames, validation report, signal
+diagnostics, pacing diagnostics, benchmark comparison, and equity curve.
+Benchmarks are buy-and-hold FXA, buy-and-hold FXY, static 50/50 FXA/FXY, and
+static 60/40 FXA/FXY.
+
+The active constellation excludes `PSCE_SGOV` and adds `FXA_FXY`:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV USD_UUP EEM_UUP BDRY_SGOV FXA_FXY --output-root outputs
+```
+
+`PSCE_SGOV` remains in the research bench, but is excluded from the active
+constellation for now due to correlation redundancy with other commodity and
+energy-sensitive sleeves. This is a structural research choice, not an
+optimization result.
 
 ## Implementation Path
 

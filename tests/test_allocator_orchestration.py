@@ -30,6 +30,8 @@ class FakeLoader:
         self.frames = {
             "BDRY": _ohlcv_frame(start_close=30.0, daily_step=0.05),
             "EEM": _ohlcv_frame(start_close=45.0, daily_step=0.04),
+            "FXA": _ohlcv_frame(start_close=70.0, daily_step=0.025),
+            "FXY": _ohlcv_frame(start_close=85.0, daily_step=0.005),
             "URA": _ohlcv_frame(start_close=100.0, daily_step=0.08),
             "MOO": _ohlcv_frame(start_close=80.0, daily_step=0.06),
             "PSCE": _ohlcv_frame(start_close=60.0, daily_step=0.09),
@@ -107,6 +109,7 @@ def test_allocator_registration() -> None:
         "USD_UUP",
         "EEM_UUP",
         "BDRY_SGOV",
+        "FXA_FXY",
     }.issubset(registry)
 
 
@@ -194,6 +197,21 @@ def test_bdry_sgov_config_loading() -> None:
     assert config.max_step_down == pytest.approx(0.10)
     assert "buy_and_hold_BDRY" in config.benchmark_definitions
     assert "static_60_40_BDRY_SGOV" in config.benchmark_definitions
+
+
+def test_fxa_fxy_config_loading() -> None:
+    """FXA/FXY uses standardized trend rules and asymmetric pacing."""
+    config = load_allocator_config("FXA_FXY")
+
+    assert config.allocator_name == "FXA_FXY"
+    assert config.risk_on_ticker == "FXA"
+    assert config.risk_off_ticker == "FXY"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
+    assert "buy_and_hold_FXA" in config.benchmark_definitions
+    assert "static_60_40_FXA_FXY" in config.benchmark_definitions
 
 
 def test_deterministic_repeatability() -> None:
@@ -495,17 +513,57 @@ def test_bdry_sgov_output_generation() -> None:
         assert (output_dir / name).exists()
 
 
-def test_six_allocator_orchestration() -> None:
-    """Constellation combines all six configured allocator outputs."""
-    output_root = Path("outputs/test_orchestration_six_allocators")
+def test_fxa_fxy_output_generation() -> None:
+    """FXA allocator writes core, benchmark, validation, and pacing diagnostics."""
+    output_root = Path("outputs/test_orchestration_fxa_outputs")
+
+    result = run_allocator(
+        "FXA_FXY",
+        output_root=output_root,
+        data_loader=FakeLoader(),
+    )
+
+    assert set(result["signal_frame"]["regime_state"]).issubset(
+        {"bullish", "bearish"}
+    )
+    output_dir = output_root / "FXA_FXY"
+    comparison = pd.read_csv(output_dir / "benchmark_comparison.csv")
+    assert set(comparison["strategy_name"]) == {
+        "strategy",
+        "buy_and_hold_FXA",
+        "buy_and_hold_FXY",
+        "static_50_50_FXA_FXY",
+        "static_60_40_FXA_FXY",
+    }
+    for name in [
+        "metrics.json",
+        "portfolio_ledger.csv",
+        "execution_plan.csv",
+        "signal_frame.csv",
+        "exposure_frame.csv",
+        "pacing_frame.csv",
+        "equity_curve.png",
+        "benchmark_comparison.csv",
+        "benchmark_report.md",
+        "validation_report.md",
+        "signal_diagnostics.md",
+        "pacing_diagnostics.csv",
+        "pacing_diagnostics.md",
+    ]:
+        assert (output_dir / name).exists()
+
+
+def test_active_stack_excludes_psce_and_adds_fxa_fxy() -> None:
+    """Active constellation excludes PSCE and includes FXA/FXY."""
+    output_root = Path("outputs/test_orchestration_active_stack")
     loader = FakeLoader()
     allocator_names = [
         "URA_SGOV",
         "MOO_SGOV",
-        "PSCE_SGOV",
         "USD_UUP",
         "EEM_UUP",
         "BDRY_SGOV",
+        "FXA_FXY",
     ]
     for allocator_name in allocator_names:
         run_allocator(
@@ -530,6 +588,8 @@ def test_six_allocator_orchestration() -> None:
     ledger = first["constellation_ledger"]
     weight_columns = [column for column in ledger.columns if column.endswith("_weight")]
     assert len(weight_columns) == 6
+    assert "psce_sgov_weight" not in weight_columns
+    assert "fxa_fxy_weight" in weight_columns
     assert ledger.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
     pd.testing.assert_frame_equal(ledger, second["constellation_ledger"])
 

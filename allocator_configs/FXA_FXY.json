@@ -1,0 +1,18 @@
+{
+  "allocator_name": "FXA_FXY",
+  "risk_on_ticker": "FXA",
+  "risk_off_ticker": "FXY",
+  "signal_structure": "trend_no_neutral",
+  "pacing_parameters": {
+    "max_step": 0.1,
+    "max_step_up": 0.2,
+    "max_step_down": 0.1
+  },
+  "start_date": "2021-01-01",
+  "benchmark_definitions": [
+    "buy_and_hold_FXA",
+    "buy_and_hold_FXY",
+    "static_50_50_FXA_FXY",
+    "static_60_40_FXA_FXY"
+  ]
+}
