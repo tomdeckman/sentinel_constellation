@@ -28,6 +28,7 @@ class FakeLoader:
 
     def __init__(self) -> None:
         self.frames = {
+            "EEM": _ohlcv_frame(start_close=45.0, daily_step=0.04),
             "URA": _ohlcv_frame(start_close=100.0, daily_step=0.08),
             "MOO": _ohlcv_frame(start_close=80.0, daily_step=0.06),
             "PSCE": _ohlcv_frame(start_close=60.0, daily_step=0.09),
@@ -98,7 +99,13 @@ def test_allocator_registration() -> None:
     """The default registry exposes the migrated allocator configs."""
     registry = registered_allocators()
 
-    assert {"URA_SGOV", "MOO_SGOV", "PSCE_SGOV", "USD_UUP"}.issubset(registry)
+    assert {
+        "URA_SGOV",
+        "MOO_SGOV",
+        "PSCE_SGOV",
+        "USD_UUP",
+        "EEM_UUP",
+    }.issubset(registry)
 
 
 def test_config_loading() -> None:
@@ -155,6 +162,21 @@ def test_usd_uup_config_loading() -> None:
     assert config.max_step_down == pytest.approx(0.10)
     assert "buy_and_hold_USD" in config.benchmark_definitions
     assert "static_60_40_USD_UUP" in config.benchmark_definitions
+
+
+def test_eem_uup_config_loading() -> None:
+    """EEM/UUP uses standardized trend rules and asymmetric pacing."""
+    config = load_allocator_config("EEM_UUP")
+
+    assert config.allocator_name == "EEM_UUP"
+    assert config.risk_on_ticker == "EEM"
+    assert config.risk_off_ticker == "UUP"
+    assert config.signal_structure == "trend_no_neutral"
+    assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
+    assert "buy_and_hold_EEM" in config.benchmark_definitions
+    assert "static_60_40_EEM_UUP" in config.benchmark_definitions
 
 
 def test_deterministic_repeatability() -> None:
@@ -376,11 +398,51 @@ def test_usd_uup_output_generation() -> None:
         assert (output_dir / name).exists()
 
 
-def test_four_allocator_orchestration() -> None:
-    """Constellation combines URA, MOO, PSCE, and USD allocator outputs."""
-    output_root = Path("outputs/test_orchestration_four_allocators")
+def test_eem_uup_output_generation() -> None:
+    """EEM allocator writes core, benchmark, validation, and pacing diagnostics."""
+    output_root = Path("outputs/test_orchestration_eem_outputs")
+
+    result = run_allocator(
+        "EEM_UUP",
+        output_root=output_root,
+        data_loader=FakeLoader(),
+    )
+
+    assert set(result["signal_frame"]["regime_state"]).issubset(
+        {"bullish", "bearish"}
+    )
+    output_dir = output_root / "EEM_UUP"
+    comparison = pd.read_csv(output_dir / "benchmark_comparison.csv")
+    assert set(comparison["strategy_name"]) == {
+        "strategy",
+        "buy_and_hold_EEM",
+        "buy_and_hold_UUP",
+        "static_50_50_EEM_UUP",
+        "static_60_40_EEM_UUP",
+    }
+    for name in [
+        "metrics.json",
+        "portfolio_ledger.csv",
+        "execution_plan.csv",
+        "signal_frame.csv",
+        "exposure_frame.csv",
+        "pacing_frame.csv",
+        "equity_curve.png",
+        "benchmark_comparison.csv",
+        "benchmark_report.md",
+        "validation_report.md",
+        "signal_diagnostics.md",
+        "pacing_diagnostics.csv",
+        "pacing_diagnostics.md",
+    ]:
+        assert (output_dir / name).exists()
+
+
+def test_five_allocator_orchestration() -> None:
+    """Constellation combines URA, MOO, PSCE, USD, and EEM allocator outputs."""
+    output_root = Path("outputs/test_orchestration_five_allocators")
     loader = FakeLoader()
-    allocator_names = ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV", "USD_UUP"]
+    allocator_names = ["URA_SGOV", "MOO_SGOV", "PSCE_SGOV", "USD_UUP", "EEM_UUP"]
     for allocator_name in allocator_names:
         run_allocator(
             allocator_name,
@@ -403,14 +465,14 @@ def test_four_allocator_orchestration() -> None:
 
     ledger = first["constellation_ledger"]
     weight_columns = [column for column in ledger.columns if column.endswith("_weight")]
-    assert len(weight_columns) == 4
+    assert len(weight_columns) == 5
     assert ledger.loc[:, weight_columns].sum(axis=1).sub(1.0).abs().max() < 1e-12
     pd.testing.assert_frame_equal(ledger, second["constellation_ledger"])
 
 
-def test_four_allocator_overlapping_date_alignment() -> None:
-    """Four allocator constellation uses the common overlapping date range."""
-    output_root = Path("outputs/test_orchestration_four_alignment")
+def test_five_allocator_overlapping_date_alignment() -> None:
+    """Five allocator constellation uses the common overlapping date range."""
+    output_root = Path("outputs/test_orchestration_five_alignment")
     _write_allocator_ledger(
         output_root,
         "ALLOC_A",
@@ -435,9 +497,15 @@ def test_four_allocator_overlapping_date_alignment() -> None:
         start="2024-01-03",
         values=[75.0, 74.0, 76.0],
     )
+    _write_allocator_ledger(
+        output_root,
+        "ALLOC_E",
+        start="2024-01-02",
+        values=[90.0, 91.0, 92.0, 93.0],
+    )
 
     result = run_constellation(
-        ["ALLOC_A", "ALLOC_B", "ALLOC_C", "ALLOC_D"],
+        ["ALLOC_A", "ALLOC_B", "ALLOC_C", "ALLOC_D", "ALLOC_E"],
         output_root=output_root,
         output_dir=output_root / "constellation",
     )

@@ -633,6 +633,7 @@ URA_SGOV
 MOO_SGOV
 PSCE_SGOV
 USD_UUP
+EEM_UUP
 ```
 
 Both migrated allocators use the standardized two-state trend structure:
@@ -787,6 +788,47 @@ Include it in the expanded constellation:
 ```powershell
 python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV USD_UUP --output-root outputs
 ```
+
+## EEM/UUP Allocator
+
+`EEM_UUP` adds an emerging-markets / dollar-liquidity sleeve:
+
+```text
+risk-on: EEM
+risk-off: UUP
+signal: standardized trend_no_neutral
+pacing: asymmetric
+```
+
+The rationale is to add an allocator whose macro driver is tied to global
+liquidity, dollar cycles, emerging-market growth, and cross-border risk
+appetite. This can behave differently from uranium, agriculture, energy, and
+semiconductor themes. `UUP` is the defensive/risk-off leg because U.S. dollar
+strength often coincides with tighter global liquidity and pressure on emerging
+markets.
+
+Run it through the same allocator workflow:
+
+```powershell
+python run_allocator.py EEM_UUP --output-root outputs
+```
+
+Outputs are written under `outputs/EEM_UUP/` and include metrics, portfolio
+ledger, execution plan, signal/exposure/pacing frames, validation report, signal
+diagnostics, pacing diagnostics, benchmark comparison, and equity curve.
+Benchmarks are buy-and-hold EEM, buy-and-hold UUP, static 50/50 EEM/UUP, and
+static 60/40 EEM/UUP.
+
+Include it in the expanded constellation:
+
+```powershell
+python run_constellation.py --allocators URA_SGOV MOO_SGOV PSCE_SGOV USD_UUP EEM_UUP --output-root outputs
+```
+
+This follows the same expansion pattern: add a config, reuse existing pipeline
+layers, run the allocator, then rerun the equal-weight constellation. No dynamic
+weighting, parameter search, ML, leverage, broker APIs, or live trading are
+introduced.
 
 ## Implementation Path
 
