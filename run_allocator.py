@@ -104,9 +104,11 @@ def run_configured_allocator(
     exposure_frame = ExposureEngine().generate_target_frame(signal_frame)
     _validate_stage_frame(exposure_frame, stage=f"{config.allocator_name} exposure")
 
-    pacing_frame = PacingEngine(max_step=config.max_step).generate_target_frame(
-        exposure_frame
-    )
+    pacing_frame = PacingEngine(
+        max_step=config.max_step,
+        max_step_up=config.max_step_up,
+        max_step_down=config.max_step_down,
+    ).generate_target_frame(exposure_frame)
     _validate_stage_frame(pacing_frame, stage=f"{config.allocator_name} pacing")
 
     execution_plan = ExecutionEngine().generate_plan_frame(
@@ -171,9 +173,76 @@ def generate_allocator_reports(*, config: AllocatorConfig, output_dir: Path) -> 
     """Generate validation, diagnostics, and benchmark reports for one allocator."""
     analyze_outputs(output_dir)
     analyze_signal_behavior(output_dir)
+    write_pacing_diagnostics(output_dir)
     comparison = analyze_allocator_benchmarks(config=config, output_dir=output_dir)
     if comparison.empty:
         raise AllocatorRunnerError(f"{config.allocator_name} benchmark report is empty")
+
+
+def write_pacing_diagnostics(output_dir: Path) -> dict[str, float | None]:
+    """Write simple pacing diagnostics from existing pacing output."""
+    pacing = pd.read_csv(output_dir / "pacing_frame.csv", parse_dates=["date"])
+    pacing = pacing.set_index("date").sort_index()
+    diagnostics = pacing_diagnostics(pacing)
+    pd.DataFrame([diagnostics]).to_csv(
+        output_dir / "pacing_diagnostics.csv",
+        index=False,
+    )
+    re_risk = _format_days(diagnostics["average_re_risk_duration"])
+    de_risk = _format_days(diagnostics["average_de_risk_duration"])
+    ramping = _format_pct(diagnostics["time_spent_ramping_exposure"])
+    lines = [
+        "# Pacing Diagnostics",
+        "",
+        "This report inspects paced exposure transitions. It is not optimization.",
+        "",
+        f"- Average re-risk duration: {re_risk}",
+        f"- Average de-risk duration: {de_risk}",
+        f"- Time spent ramping exposure: {ramping}",
+        "",
+    ]
+    (output_dir / "pacing_diagnostics.md").write_text(
+        "\n".join(lines),
+        encoding="utf-8",
+    )
+    return diagnostics
+
+
+def pacing_diagnostics(pacing: pd.DataFrame) -> dict[str, float | None]:
+    """Calculate deterministic diagnostics for re-risk/de-risk pacing runs."""
+    if pacing.empty:
+        raise AllocatorRunnerError("pacing diagnostics require non-empty pacing output")
+    required = {"pacing_action", "execution_target_exposure", "final_target_exposure"}
+    missing = sorted(required - set(pacing.columns))
+    if missing:
+        raise AllocatorRunnerError(f"pacing output missing columns: {missing}")
+
+    actions = pacing["pacing_action"].astype(str)
+    ramping = (
+        pacing["execution_target_exposure"].astype(float)
+        != pacing["final_target_exposure"].astype(float)
+    )
+    return {
+        "average_re_risk_duration": _average_action_run_length(actions, "increase"),
+        "average_de_risk_duration": _average_action_run_length(actions, "decrease"),
+        "time_spent_ramping_exposure": float(ramping.mean()),
+    }
+
+
+def _average_action_run_length(actions: pd.Series, action: str) -> float | None:
+    run_lengths: list[int] = []
+    current = 0
+    for value in actions:
+        if value == action:
+            current += 1
+        elif current:
+            run_lengths.append(current)
+            current = 0
+    if current:
+        run_lengths.append(current)
+    if not run_lengths:
+        return None
+    return float(sum(run_lengths) / len(run_lengths))
 
 
 def analyze_allocator_benchmarks(
@@ -369,6 +438,18 @@ def _return_drawdown_ratio(
     if total_return is None or max_drawdown is None or max_drawdown == 0.0:
         return None
     return float(total_return / abs(max_drawdown))
+
+
+def _format_days(value: float | None) -> str:
+    if value is None or pd.isna(value):
+        return "n/a"
+    return f"{float(value):,.2f} days"
+
+
+def _format_pct(value: float | None) -> str:
+    if value is None or pd.isna(value):
+        return "n/a"
+    return f"{float(value) * 100:,.2f}%"
 
 
 def _write_benchmark_report(

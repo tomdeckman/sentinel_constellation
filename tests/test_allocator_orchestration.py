@@ -110,6 +110,8 @@ def test_config_loading() -> None:
     assert config.risk_off_ticker == "SGOV"
     assert config.signal_structure == "trend_no_neutral"
     assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
     assert "buy_and_hold_MOO" in config.benchmark_definitions
 
 
@@ -122,6 +124,8 @@ def test_ura_sgov_config_migration() -> None:
     assert config.risk_off_ticker == "SGOV"
     assert config.signal_structure == "trend_no_neutral"
     assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
 
 
 def test_psce_sgov_config_loading() -> None:
@@ -133,6 +137,8 @@ def test_psce_sgov_config_loading() -> None:
     assert config.risk_off_ticker == "SGOV"
     assert config.signal_structure == "trend_no_neutral"
     assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up is None
+    assert config.max_step_down is None
     assert "buy_and_hold_PSCE" in config.benchmark_definitions
 
 
@@ -145,6 +151,8 @@ def test_usd_uup_config_loading() -> None:
     assert config.risk_off_ticker == "UUP"
     assert config.signal_structure == "trend_no_neutral"
     assert config.max_step == pytest.approx(0.10)
+    assert config.max_step_up == pytest.approx(0.20)
+    assert config.max_step_down == pytest.approx(0.10)
     assert "buy_and_hold_USD" in config.benchmark_definitions
     assert "static_60_40_USD_UUP" in config.benchmark_definitions
 
@@ -322,6 +330,8 @@ def test_psce_sgov_output_generation() -> None:
         "benchmark_report.md",
         "validation_report.md",
         "signal_diagnostics.md",
+        "pacing_diagnostics.csv",
+        "pacing_diagnostics.md",
     ]:
         assert (output_dir / name).exists()
 
@@ -360,6 +370,8 @@ def test_usd_uup_output_generation() -> None:
         "benchmark_report.md",
         "validation_report.md",
         "signal_diagnostics.md",
+        "pacing_diagnostics.csv",
+        "pacing_diagnostics.md",
     ]:
         assert (output_dir / name).exists()
 

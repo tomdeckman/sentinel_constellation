@@ -40,6 +40,18 @@ class AllocatorConfig:
         """Return the configured pacing max step."""
         return float(self.pacing_parameters.get("max_step", 0.10))
 
+    @property
+    def max_step_up(self) -> float | None:
+        """Return optional upward pacing step when asymmetric pacing is enabled."""
+        value = self.pacing_parameters.get("max_step_up")
+        return None if value is None else float(value)
+
+    @property
+    def max_step_down(self) -> float | None:
+        """Return optional downward pacing step when asymmetric pacing is enabled."""
+        value = self.pacing_parameters.get("max_step_down")
+        return None if value is None else float(value)
+
 
 def load_allocator_config(
     name_or_path: str | Path,
@@ -107,9 +119,10 @@ def _config_from_mapping(raw: dict[str, Any], *, source: Path) -> AllocatorConfi
     pacing_parameters = raw["pacing_parameters"]
     if not isinstance(pacing_parameters, dict):
         raise AllocatorRegistryError(f"{source} pacing_parameters must be an object")
-    max_step = float(pacing_parameters.get("max_step", 0.10))
-    if max_step <= 0.0 or max_step > 1.0:
-        raise AllocatorRegistryError(f"{source} max_step must be in (0.0, 1.0]")
+    normalized_pacing = _normalize_pacing_parameters(
+        pacing_parameters,
+        source=source,
+    )
 
     benchmark_definitions = raw["benchmark_definitions"]
     if not isinstance(benchmark_definitions, list) or not all(
@@ -128,10 +141,47 @@ def _config_from_mapping(raw: dict[str, Any], *, source: Path) -> AllocatorConfi
         risk_on_ticker=_required_string(raw, "risk_on_ticker", source=source).upper(),
         risk_off_ticker=_required_string(raw, "risk_off_ticker", source=source).upper(),
         signal_structure=signal_structure,
-        pacing_parameters={"max_step": max_step},
+        pacing_parameters=normalized_pacing,
         start_date=start_date,
         benchmark_definitions=tuple(benchmark_definitions),
     )
+
+
+def _normalize_pacing_parameters(
+    pacing_parameters: dict[str, Any],
+    *,
+    source: Path,
+) -> dict[str, float]:
+    allowed = {"max_step", "max_step_up", "max_step_down"}
+    unknown = sorted(set(pacing_parameters) - allowed)
+    if unknown:
+        raise AllocatorRegistryError(f"{source} unknown pacing fields: {unknown}")
+
+    normalized = {
+        "max_step": _pacing_step_value(
+            pacing_parameters.get("max_step", 0.10),
+            field_name="max_step",
+            source=source,
+        )
+    }
+    for field_name in ["max_step_up", "max_step_down"]:
+        if field_name in pacing_parameters:
+            normalized[field_name] = _pacing_step_value(
+                pacing_parameters[field_name],
+                field_name=field_name,
+                source=source,
+            )
+    return normalized
+
+
+def _pacing_step_value(value: Any, *, field_name: str, source: Path) -> float:
+    try:
+        step = float(value)
+    except (TypeError, ValueError) as exc:
+        raise AllocatorRegistryError(f"{source} {field_name} must be numeric") from exc
+    if step <= 0.0 or step > 1.0:
+        raise AllocatorRegistryError(f"{source} {field_name} must be in (0.0, 1.0]")
+    return step
 
 
 def _required_string(raw: dict[str, Any], key: str, *, source: Path) -> str:

@@ -49,6 +49,55 @@ def test_gradual_decrease() -> None:
     assert target.pacing_action == "decrease"
 
 
+def test_asymmetric_increase_behavior() -> None:
+    """Exposure increases use max_step_up when asymmetric pacing is enabled."""
+    engine = PacingEngine(
+        initial_execution_exposure=0.30,
+        max_step=0.10,
+        max_step_up=0.20,
+        max_step_down=0.10,
+    )
+
+    target = engine.generate_targets(_exposure_frame([0.80]))[-1]
+
+    assert target.execution_target_exposure == pytest.approx(0.50)
+    assert target.max_step_up == pytest.approx(0.20)
+    assert target.max_step_down == pytest.approx(0.10)
+    assert target.pacing_action == "increase"
+
+
+def test_asymmetric_decrease_behavior() -> None:
+    """Exposure decreases use max_step_down when asymmetric pacing is enabled."""
+    engine = PacingEngine(
+        initial_execution_exposure=0.80,
+        max_step=0.10,
+        max_step_up=0.20,
+        max_step_down=0.10,
+    )
+
+    target = engine.generate_targets(_exposure_frame([0.30]))[-1]
+
+    assert target.execution_target_exposure == pytest.approx(0.70)
+    assert target.pacing_action == "decrease"
+
+
+def test_backward_compatible_symmetric_behavior() -> None:
+    """Supplying only max_step preserves the original symmetric behavior."""
+    upward = PacingEngine(
+        initial_execution_exposure=0.30,
+        max_step=0.10,
+    ).generate_targets(_exposure_frame([0.80]))[-1]
+    downward = PacingEngine(
+        initial_execution_exposure=0.80,
+        max_step=0.10,
+    ).generate_targets(_exposure_frame([0.30]))[-1]
+
+    assert upward.execution_target_exposure == pytest.approx(0.40)
+    assert downward.execution_target_exposure == pytest.approx(0.70)
+    assert upward.max_step_up == pytest.approx(0.10)
+    assert downward.max_step_down == pytest.approx(0.10)
+
+
 def test_direct_move_when_within_max_step() -> None:
     """When the target is close enough, pacing moves directly to it."""
     engine = PacingEngine(initial_execution_exposure=0.30)
@@ -111,6 +160,22 @@ def test_no_lookahead_behavior() -> None:
 
     baseline_targets = PacingEngine().generate_target_frame(baseline)
     changed_targets = PacingEngine().generate_target_frame(changed_future)
+
+    pd.testing.assert_series_equal(
+        baseline_targets.loc[pd.Timestamp("2024-01-02")],
+        changed_targets.loc[pd.Timestamp("2024-01-02")],
+    )
+
+
+def test_asymmetric_no_lookahead_behavior() -> None:
+    """Future asymmetric targets do not alter an earlier paced target."""
+    baseline = _exposure_frame([0.00, 0.60, 0.60, 0.60])
+    changed_future = baseline.copy()
+    changed_future.loc[changed_future.index[2]:, "final_target_exposure"] = 0.00
+    engine = PacingEngine(max_step=0.10, max_step_up=0.20, max_step_down=0.10)
+
+    baseline_targets = engine.generate_target_frame(baseline)
+    changed_targets = engine.generate_target_frame(changed_future)
 
     pd.testing.assert_series_equal(
         baseline_targets.loc[pd.Timestamp("2024-01-02")],

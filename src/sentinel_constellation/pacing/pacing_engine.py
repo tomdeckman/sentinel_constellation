@@ -34,6 +34,8 @@ class PacingTarget:
     final_target_exposure: float
     execution_target_exposure: float
     max_step: float
+    max_step_up: float
+    max_step_down: float
     pacing_action: PacingAction
     reason: str
 
@@ -43,6 +45,8 @@ class PacingEngine:
     """Apply deterministic max-step pacing to exposure targets."""
 
     max_step: float = 0.10
+    max_step_up: float | None = None
+    max_step_down: float | None = None
     emergency_de_risk: bool = False
     initial_execution_exposure: float = 0.00
     required_exposure_columns: ClassVar[tuple[str, ...]] = (
@@ -54,7 +58,7 @@ class PacingEngine:
         exposure_targets: list[ExposureTarget] | pd.DataFrame,
     ) -> list[PacingTarget]:
         """Generate paced execution exposure targets from exposure outputs."""
-        self._validate_max_step()
+        self._validate_step_parameters()
         self._validate_exposure_value(
             self.initial_execution_exposure,
             field_name="initial_execution_exposure",
@@ -80,6 +84,8 @@ class PacingEngine:
                 final_target_exposure=final_target,
                 execution_target_exposure=execution_target,
                 max_step=self.max_step,
+                max_step_up=self.effective_max_step_up,
+                max_step_down=self.effective_max_step_down,
                 pacing_action=action,
                 reason=self._reason(
                     prior_execution_exposure=prior,
@@ -112,6 +118,8 @@ class PacingEngine:
                     target.execution_target_exposure for target in paced_targets
                 ],
                 "max_step": [target.max_step for target in paced_targets],
+                "max_step_up": [target.max_step_up for target in paced_targets],
+                "max_step_down": [target.max_step_down for target in paced_targets],
                 "pacing_action": [target.pacing_action for target in paced_targets],
                 "reason": [target.reason for target in paced_targets],
             },
@@ -200,17 +208,40 @@ class PacingEngine:
         delta = final_target_exposure - prior_execution_exposure
         if delta == 0.0:
             return prior_execution_exposure, "hold"
-        if abs(delta) <= self.max_step:
+        step = (
+            self.effective_max_step_up
+            if delta > 0.0
+            else self.effective_max_step_down
+        )
+        if abs(delta) <= step:
             return final_target_exposure, "direct"
         if delta > 0.0:
-            return min(prior_execution_exposure + self.max_step, 1.0), "increase"
-        return max(prior_execution_exposure - self.max_step, 0.0), "decrease"
+            return min(prior_execution_exposure + step, 1.0), "increase"
+        return max(prior_execution_exposure - step, 0.0), "decrease"
 
-    def _validate_max_step(self) -> None:
-        if pd.isna(self.max_step):
-            raise PacingValidationError("max_step must not be NaN")
-        if self.max_step <= 0.0 or self.max_step > 1.0:
-            raise PacingValidationError("max_step must be greater than 0 and <= 1")
+    @property
+    def effective_max_step_up(self) -> float:
+        """Return the configured upward pacing step."""
+        return self.max_step if self.max_step_up is None else self.max_step_up
+
+    @property
+    def effective_max_step_down(self) -> float:
+        """Return the configured downward pacing step."""
+        return self.max_step if self.max_step_down is None else self.max_step_down
+
+    def _validate_step_parameters(self) -> None:
+        self._validate_step_value(self.max_step, field_name="max_step")
+        if self.max_step_up is not None:
+            self._validate_step_value(self.max_step_up, field_name="max_step_up")
+        if self.max_step_down is not None:
+            self._validate_step_value(self.max_step_down, field_name="max_step_down")
+
+    @staticmethod
+    def _validate_step_value(value: float, *, field_name: str) -> None:
+        if pd.isna(value):
+            raise PacingValidationError(f"{field_name} must not be NaN")
+        if value <= 0.0 or value > 1.0:
+            raise PacingValidationError(f"{field_name} must be greater than 0 and <= 1")
 
     @staticmethod
     def _validate_exposure_value(value: float, *, field_name: str) -> None:
@@ -235,10 +266,15 @@ class PacingEngine:
             return "Prior execution exposure already matches final target"
         if action == "direct":
             return (
-                "Target is within max_step; moved directly from "
+                "Target is within applicable max step; moved directly from "
                 f"{prior_execution_exposure:.2f} to {execution_target_exposure:.2f}"
             )
+        step = (
+            self.effective_max_step_up
+            if action == "increase"
+            else self.effective_max_step_down
+        )
         return (
-            f"{action.capitalize()} exposure by max_step {self.max_step:.2f} "
+            f"{action.capitalize()} exposure by max step {step:.2f} "
             f"toward final target {final_target_exposure:.2f}"
         )

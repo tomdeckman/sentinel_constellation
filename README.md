@@ -648,6 +648,29 @@ This is a structural simplification, not optimization: pacing, execution timing,
 portfolio accounting, benchmark reporting, diagnostics, and all downstream
 research infrastructure remain unchanged.
 
+Selected allocators can optionally use asymmetric pacing:
+
+```text
+max_step_up: faster re-risking step
+max_step_down: slower de-risking step
+```
+
+The initial research setting for `URA_SGOV`, `MOO_SGOV`, and `USD_UUP` is
+`max_step_up = 0.20` and `max_step_down = 0.10`. Configs that only define
+`max_step` keep the original symmetric behavior. The intent is to improve
+participation during recoveries while preserving deliberate defensive exits.
+This creates a participation-versus-survivability tradeoff: faster re-risking
+may catch rebounds sooner, but it can also re-enter during failed rallies.
+Treat this as structural experimentation, not optimizer-style tuning.
+
+Allocator reports include pacing diagnostics:
+
+```text
+average re-risk duration
+average de-risk duration
+time spent ramping exposure
+```
+
 Run one allocator from its config:
 
 ```powershell
