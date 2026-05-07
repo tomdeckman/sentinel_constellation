@@ -490,6 +490,50 @@ whether it reduces drawdown enough to justify lower return or added turnover.
 This is diagnostic reporting, not optimization; do not tune rules to beat these
 benchmarks without separate validation.
 
+## MOO/SGOV Prototype
+
+The first additional allocator prototype uses `MOO` as risk-on and `SGOV` as
+risk-off. It uses the same fixed trend-no-neutral structure:
+
+```text
+bullish: close > 200-day SMA and 200-day SMA slope > 0
+bearish/risk-off: otherwise
+```
+
+Run it from the repository root:
+
+```powershell
+python run_moo_sgov_backtest.py --start-date 2021-01-01 --end-date 2024-12-31 --initial-cash 100000 --max-step 0.10
+```
+
+Outputs are written under `outputs/moo_sgov/`:
+
+```text
+metrics.json
+portfolio_ledger.csv
+execution_plan.csv
+signal_frame.csv
+exposure_frame.csv
+pacing_frame.csv
+equity_curve.png
+validation_report.md
+signal_diagnostics.md
+benchmark_report.md
+benchmark_comparison.csv
+benchmark_equity_curves.png
+```
+
+You can regenerate reports from existing outputs without rerunning the backtest:
+
+```powershell
+python analyze_moo_sgov_outputs.py --output-dir outputs/moo_sgov
+```
+
+Benchmarks are buy-and-hold MOO, buy-and-hold SGOV, static 50/50 MOO/SGOV, and
+static 60/40 MOO/SGOV. This prototype is diagnostic only: no optimization, ML,
+new indicators, live trading, broker APIs, or multi-allocator orchestration are
+included.
+
 ## Walk-Forward Validation
 
 Run fixed signal variants across rolling historical windows:
@@ -522,6 +566,50 @@ Use this to compare structural consistency across time: average Sharpe, Sharpe
 stability, drawdown consistency, positive-period percentage, and worst-window
 performance. Treat strong results as robustness evidence to investigate, not as
 permission to tune rules to the historical sample.
+
+## Two-Allocator Constellation Prototype
+
+The first portfolio-level constellation test combines two existing allocator
+ledgers:
+
+```text
+50% URA/SGOV trend_no_neutral allocator
+50% MOO/SGOV allocator
+```
+
+Run it only after those allocator outputs already exist:
+
+```powershell
+python run_constellation_two_allocator.py --ura-ledger outputs/variant_comparison/trend_no_neutral/portfolio_ledger.csv --moo-ledger outputs/moo_sgov/portfolio_ledger.csv --output-dir outputs/constellation_two_allocator
+```
+
+The script reads allocator ledgers only. It does not rerun data loading,
+indicators, signals, exposure, pacing, execution planning, or individual
+allocator backtests. Dates are aligned to the overlapping ledger range, then the
+portfolio is rebalanced daily to 50/50 target weights.
+
+Outputs are written under `outputs/constellation_two_allocator/`:
+
+```text
+constellation_ledger.csv
+metrics.json
+benchmark_comparison.csv
+constellation_report.md
+equity_curve.png
+drawdown_curve.png
+```
+
+Use this to inspect diversification benefit at the portfolio level: total
+return, CAGR, max drawdown, volatility, Sharpe, Sortino, ulcer index, time
+underwater, and the correlation between allocator daily returns. Lower
+correlation with comparable drawdown-adjusted return is useful evidence that
+the allocator pair may diversify each other.
+
+This is portfolio-level diagnostics, not optimization. The prototype preserves
+independent allocator behavior and does not choose weights from history. Because
+it is restricted to existing allocator ledgers, the buy-and-hold URA, buy-and-
+hold MOO, and static 50/50 URA/MOO benchmark rows are ledger-only proxies rather
+than raw ETF buy-and-hold benchmarks.
 
 ## Implementation Path
 
