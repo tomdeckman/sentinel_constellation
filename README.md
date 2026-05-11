@@ -1080,6 +1080,103 @@ killing recovery contribution, and whether improvements come from true failed
 recovery reduction or simply suppressing valid participation. This is
 structural diagnostics and research only, not production/live trading logic.
 
+## Return-Engine Candidate Comparison
+
+The return-engine candidate comparison harness asks whether a stronger
+return-engine asset can improve the locked frontier without changing the rest
+of the Constellation architecture:
+
+```powershell
+python run_return_engine_candidate_comparison.py
+```
+
+It changes only the `return_engine` sleeve and preserves:
+
+```text
+return_engine weight = 40%
+diversifier weight = 50%
+stabilizer weight = 10%
+```
+
+The non-return-engine stack remains:
+
+```text
+URA_SGOV
+MOO_SGOV
+EEM_UUP
+BDRY_SGOV
+FXA_FXY
+```
+
+It compares:
+
+```text
+USD_UUP
+QQQ_SGOV
+SOXX_SGOV
+TQQQ_SGOV
+IBIT_SGOV
+```
+
+Candidate definitions are synthetic and comparison-only; permanent allocator
+config files are not created. The harness keeps the locked
+`return_engine_conservative_recovery` behavior, asymmetric pacing, role-based
+weighting, and deterministic next-bar execution.
+
+Outputs are written under `outputs/return_engine_candidate_comparison/`:
+
+```text
+summary.csv
+return_engine_candidate_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+return_engine_contribution_comparison.png
+candidate_data_coverage.csv
+```
+
+Use this to compare whether more return-engine horsepower improves CAGR,
+drawdown, Sharpe/Sortino, rally capture, and return-engine contribution. This
+is structural research, not optimization, threshold tuning, dynamic weighting,
+leverage management, or live trading logic. Short-history candidates such as
+`IBIT_SGOV` must be interpreted cautiously; the harness reports actual overlap
+dates and skips full metrics when minimum lookback history is not available.
+
+## Return-Engine Substitution Audit
+
+The first return-engine candidate benchmark produced economically implausible
+outputs for `QQQ_SGOV`, `SOXX_SGOV`, and `TQQQ_SGOV`. Before treating those
+results as architectural evidence, run the substitution audit:
+
+```powershell
+python run_return_engine_substitution_audit.py
+```
+
+The audit validates that substituted return engines are routed through the
+expected synthetic allocator, generate candidate-specific signals, propagate
+target exposure into paced execution exposure, participate during rallies, and
+contribute returns under the expected return-engine weight. It also checks for
+accidental defensive suppression, excessive pacing lag, SGOV mapping mistakes,
+and data-alignment issues.
+
+Outputs are written under `outputs/return_engine_substitution_audit/`:
+
+```text
+audit_summary.csv
+substitution_audit_report.md
+exposure_trace_comparison.png
+target_exposure_comparison.png
+participation_timeline_comparison.png
+return_contribution_comparison.png
+defensive_state_comparison.png
+candidate_signal_comparison.png
+```
+
+Do not interpret candidate benchmark results until this audit has been
+reviewed. Implausible benchmark outputs should be treated as a plumbing risk
+first and an economic conclusion second.
+
 ## Trend Participation Comparison
 
 The trend participation comparison harness studies whether 200-day SMA slope
