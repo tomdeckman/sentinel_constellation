@@ -967,28 +967,118 @@ The current Sentinel Constellation research frontier is documented in
 Preferred structural candidate:
 
 ```text
-recovery_quality_combined
+return_engine_conservative_recovery
 ```
 
-This candidate supersedes raw staged progressive recovery by keeping partial
-recovery exposure only when short momentum, sustained rebound quality, and the
-60-day drawdown floor all pass. It is the current robustness-first frontier,
-not production or live trading logic.
+This candidate keeps `recovery_quality_combined` for diversifiers and the
+stabilizer, while reducing only return-engine recovery exposure:
+
+```text
+return_engine recovery_high: 50% instead of 75%
+return_engine recovery_low: 25% instead of 50%
+return_engine strong_trend: 100%
+```
+
+It supersedes `recovery_quality_combined` because the return-engine defensive
+comparison improved CAGR, max drawdown, Sharpe, Sortino, ulcer index, and
+failed recovery exposure cost while preserving major-rally capture. It is the
+current robustness-first frontier, not production or live trading logic.
 
 Current conclusion:
 
 ```text
 staged_progressive_recovery: useful but too permissive
 recovery_persistence: rejected; sticky exposure during weak rebounds
-role-specific aggressive recovery: deferred; better CAGR/Sharpe but too much drawdown
-recovery_quality_combined: preferred current research candidate
+recovery_quality_combined: useful foundation, superseded by return-engine scaling
+hard brakes / cooldowns / drawdown brakes: rejected or deferred
+return_engine_conservative_recovery: preferred current research candidate
 ```
 
 Known limitations remain: CAGR is still below the long-term 20% target, max
-drawdown remains above the desired sub-30% target, time underwater is still
+drawdown remains slightly above the desired sub-30% target, time underwater is still
 high, and rally capture still needs improvement. The next phase should start
 from this documented frontier rather than layering complexity onto scattered
 experimental outputs.
+
+## Failure Decomposition Analysis
+
+The failure decomposition harness analyzes where the remaining weaknesses in
+the locked `recovery_quality_combined` frontier originate:
+
+```powershell
+python run_constellation_failure_decomposition.py
+```
+
+It reuses the existing allocator configs, static role weights, asymmetric
+pacing, deterministic next-bar execution, and current recovery quality frontier
+behavior. It does not alter strategy logic.
+
+Outputs are written under `outputs/failure_decomposition/`:
+
+```text
+summary.csv
+failure_decomposition_report.md
+drawdown_attribution.png
+recovery_attribution.png
+underwater_period_analysis.png
+allocator_correlation_heatmap.png
+exposure_transition_analysis.png
+role_contribution_analysis.png
+```
+
+The diagnostics decompose allocator and role drawdown contribution, recovery
+contribution, underwater period causes, rolling allocator correlation, role
+correlation, pacing lag, defensive persistence, synchronized allocator weakness,
+diversification failure, and missed rally participation. Use this to decide
+whether the next research phase should focus on participation, diversification,
+pacing, allocator selection, correlation structure, or defensive behavior.
+
+This harness is diagnostic only. It is not optimization, parameter search,
+dynamic weighting, leverage, ML, or live trading logic.
+
+## Return-Engine Defensive Comparison
+
+The return-engine defensive comparison harness tests targeted damage-control
+rules for the `return_engine` role after failure decomposition identified
+`USD_UUP` as both the largest recovery contributor and the largest drawdown
+contributor:
+
+```powershell
+python run_return_engine_defensive_comparison.py
+```
+
+It preserves the active allocator stack, static role weights, asymmetric
+pacing, deterministic next-bar execution, and the locked
+`recovery_quality_combined` frontier for diversifiers and the stabilizer.
+Only return-engine recovery behavior is varied inside the comparison harness.
+
+It compares:
+
+```text
+recovery_quality_combined_baseline
+return_engine_failed_recovery_brake
+return_engine_drawdown_brake
+return_engine_two_step_defense
+return_engine_recovery_cooldown
+return_engine_conservative_recovery
+```
+
+Outputs are written under `outputs/return_engine_defensive_comparison/`:
+
+```text
+summary.csv
+return_engine_defensive_report.md
+equity_curve_comparison.png
+drawdown_comparison.png
+underwater_curve_comparison.png
+exposure_distribution_comparison.png
+return_engine_brake_timeline.png
+```
+
+Use this to inspect whether return-engine drawdown can be reduced without
+killing recovery contribution, and whether improvements come from true failed
+recovery reduction or simply suppressing valid participation. This is
+structural diagnostics and research only, not production/live trading logic.
 
 ## Trend Participation Comparison
 
