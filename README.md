@@ -1000,6 +1000,114 @@ high, and rally capture still needs improvement. The next phase should start
 from this documented frontier rather than layering complexity onto scattered
 experimental outputs.
 
+## Constellation Core Paper Observation
+
+`SENTINEL_CONSTELLATION_CORE_V1_LOCK.md` freezes the current Core frontier for
+daily paper observation:
+
+```text
+preferred candidate: return_engine_conservative_recovery
+return_engine: USD_UUP
+diversifiers: URA_SGOV, MOO_SGOV, BDRY_SGOV, FXA_FXY
+stabilizer: EEM_UUP
+role weights: 40% return_engine, 50% diversifier, 10% stabilizer
+```
+
+Generate observational paper logs:
+
+```powershell
+python run_constellation_core_paper.py
+```
+
+Outputs are written under `logs/constellation_core_paper/`:
+
+```text
+constellation_core_paper_portfolio.csv
+constellation_core_paper_signal_log.csv
+constellation_core_paper_exposure_log.csv
+constellation_core_paper_operational_qa.csv
+```
+
+The latest daily summary is also written to:
+
+```text
+reports/constellation_core_daily_summary.csv
+```
+
+The paper runner tracks portfolio value, daily and cumulative returns,
+drawdown, allocator target and actual exposures, role exposure, cash/risk-off
+allocation, allocator regime state, recovery/defensive state, warnings, and
+operational status. It validates completed-candle usage, stale data, symbol
+alignment, no same-bar execution, deterministic output shape, and required
+schemas.
+
+## Constellation Data Maintenance
+
+Before relying on paper-observation logs, validate the active Core symbol cache:
+
+```powershell
+python run_constellation_data_validation.py
+```
+
+Outputs are written under `outputs/constellation_data_validation/`:
+
+```text
+symbol_data_summary.csv
+alignment_matrix.csv
+missing_data_report.csv
+stale_symbol_report.csv
+constellation_data_validation_report.md
+```
+
+The validation report audits `USD`, `UUP`, `URA`, `SGOV`, `MOO`, `BDRY`, `FXA`,
+`FXY`, and `EEM` for latest available dates, overlapping synchronized dates,
+missing rows, duplicate rows, malformed dates, timezone normalization,
+adjusted-close integrity, stale symbols, and completed-candle availability.
+
+Refresh the full Core cache when symbols are stale:
+
+```powershell
+python refresh_all_constellation_data.py
+```
+
+The refresh utility requests full historical data from `2000-01-01` by default
+so the 200-day lookback remains available after a cache refresh. Optional cache
+hygiene utilities are also available:
+
+```powershell
+python normalize_symbol_dates.py
+python remove_duplicate_rows.py
+```
+
+Paper observation requires a synchronized completed date across all Core
+symbols. If Yahoo provides an intraday/current-day row, the paper runner trims
+observation outputs to the latest synchronized completed candle before
+performing QA. A healthy daily paper run should end with:
+
+```text
+operational_status = OK_TO_PAPER_TRACK
+completed_candle_check = True
+stale_data_check = True
+symbol_alignment_check = True
+same_bar_execution_check = True
+schema_validation_check = True
+```
+
+Operational statuses:
+
+```text
+OK_TO_PAPER_TRACK
+STALE_DATA_BLOCK
+DATA_ALIGNMENT_BLOCK
+MISSING_PRICE_BLOCK
+REPORT_VALIDATION_ERROR
+```
+
+This is paper tracking only. It does not place trades, connect to brokers,
+modify strategy behavior, tune parameters, or blend with Constellation
+Offensive. Offensive research remains a separate research track; Core V1 is
+survivability-first observation infrastructure.
+
 ## Failure Decomposition Analysis
 
 The failure decomposition harness analyzes where the remaining weaknesses in
